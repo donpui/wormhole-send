@@ -1,0 +1,17 @@
+{
+  "name": "wormhole-pass",
+  "version": "1.0.0",
+  "description": "Wormhole Pass - web app securely and privatly transfer secrets",
+  "main": "client.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "Donatas Puidokas (donpui@gmail.com)",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "web-spake2-js": "github:donpui/web-spake2-js#main",
+    "ws": "^8.18.3"
+  }
+}
