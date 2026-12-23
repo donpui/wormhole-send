@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Send a file or a message straight to someone else, encrypted end to end. No account needed.">
+  <meta name="referrer" content="no-referrer">
+  <title>Wormhole Pass</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffc933'/%3E%3Cellipse cx='16' cy='18' rx='12' ry='6.5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.js"></script>
+</head>
+<body data-view="home">
+  <main>
+    <section class="room send" id="send" aria-labelledby="send-title">
+      <h1 id="send-title" tabindex="-1">Send</h1>
+
+      <div class="home">
+        <label class="hole pick" id="drop">
+          <input type="file" id="file">
+          <span class="button">Choose a file</span>
+          <span>or drop it in</span>
+        </label>
+        <form id="text-form">
+          <label for="text">Or write a message</label>
+          <textarea id="text" rows="3" required></textarea>
+          <button>Send message</button>
+        </form>
+      </div>
+
+      <div class="active">
+        <div class="share" id="share" hidden>
+          <p>Give this code to the other person. It works once.</p>
+          <output class="code" id="code"></output>
+          <div class="actions">
+            <button type="button" id="copy-link">Copy link</button>
+            <button type="button" id="copy-code">Copy code</button>
+          </div>
+        </div>
+        <div class="stage" id="send-stage">
+          <div class="hole"></div>
+          <div class="shaft"><div class="slip"><strong></strong><span></span></div></div>
+        </div>
+        <p class="status" id="send-status" role="status"></p>
+        <div class="actions"><button type="button" class="quiet" id="send-back">Cancel</button></div>
+      </div>
+    </section>
+
+    <section class="room receive" id="receive" aria-labelledby="receive-title">
+      <h1 id="receive-title" tabindex="-1">Receive</h1>
+
+      <form class="home" id="receive-form">
+        <div class="hole">
+          <label for="code-input">Enter the code</label>
+          <input id="code-input" placeholder="7-guitar-revenge" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        </div>
+        <button>Receive</button>
+        <p class="error" id="code-error" role="alert"></p>
+      </form>
+
+      <div class="active">
+        <div class="stage" id="receive-stage">
+          <div class="hole"></div>
+          <div class="shaft"><div class="slip"><strong></strong><span></span></div></div>
+        </div>
+        <p class="status" id="receive-status" role="status"></p>
+        <pre class="message" id="message" tabindex="0" aria-label="Received message" hidden></pre>
+        <div class="actions">
+          <button type="button" id="save" hidden>Save file</button>
+          <button type="button" id="copy-message" hidden>Copy message</button>
+          <button type="button" class="quiet" id="receive-back">Cancel</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p><strong>Wormhole Pass</strong> encrypts on your device. Servers pass the data along but can't read it. Both people keep the page open until it's done.</p>
+    <button type="button" id="open-servers">Servers: <span id="server-name"></span></button>
+  </footer>
+
+  <dialog id="servers" aria-labelledby="servers-title">
+    <form method="dialog" id="servers-form">
+      <h2 id="servers-title">Servers</h2>
+      <p>Both people must use the same servers.</p>
+      <label class="choice"><input type="radio" name="preset" value="public"> <span><strong>Least Authority</strong> Public servers, no setup needed</span></label>
+      <label class="choice"><input type="radio" name="preset" value="local"> <span><strong>This computer</strong> Started with docker compose</span></label>
+      <label class="choice"><input type="radio" name="preset" value="custom"> <span><strong>Custom</strong> Enter your own addresses</span></label>
+      <fieldset id="custom">
+        <label>Mailbox <input name="mailbox" placeholder="wss://example.com/v1" spellcheck="false"></label>
+        <label>Transit relay <input name="relay" placeholder="wss://relay.example.com" spellcheck="false"></label>
+        <label>Relay TCP address, for command line users (optional) <input name="tcp" placeholder="relay.example.com:4001" spellcheck="false"></label>
+      </fieldset>
+      <p class="error" id="servers-error" role="alert"></p>
+      <div class="actions">
+        <button>Save servers</button>
+        <button type="button" class="quiet" id="close-servers">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

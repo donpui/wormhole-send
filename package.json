@@ -2,16 +2,32 @@
   "name": "wormhole-pass",
   "version": "1.0.0",
   "description": "Wormhole Pass - web app securely and privatly transfer secrets",
-  "main": "client.js",
+  "main": "src/index.js",
+  "bin": {
+    "wormhole-pass": "src/cli.js"
+  },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "bun --bun vite",
+    "build": "bun --bun vite build",
+    "preview": "bun --bun vite preview",
+    "test": "bun test"
   },
   "keywords": [],
   "author": "Donatas Puidokas (donpui@gmail.com)",
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
-    "web-spake2-js": "github:donpui/web-spake2-js#main",
-    "ws": "^8.18.3"
-  }
+    "@noble/hashes": "^2.5.1",
+    "tweetnacl": "^1.0.3",
+    "web-spake2-js": "github:donpui/web-spake2-js#6fb7672e45bcfbd9c1815ab1253c12dba6caf51a"
+  },
+  "devDependencies": {
+    "@fontsource-variable/gabarito": "^5.3.1",
+    "vite": "^8.4.5",
+    "ws": "^8.23.4"
+  },
+  "packageManager": "bun@1.5.0"
 }
