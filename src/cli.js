@@ -102,8 +102,10 @@ async function saveFile(incoming, options) {
     throw error
   }
   try {
-    for await (const chunk of incoming.chunks()) await handle.writeFile(chunk)
-    await handle.close()
+    await incoming.save(async chunks => {
+      for await (const chunk of chunks) await handle.writeFile(chunk)
+      await handle.close()
+    })
   } catch (error) {
     await handle.close().catch(() => {})
     await unlink(output)

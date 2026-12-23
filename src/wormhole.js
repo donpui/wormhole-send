@@ -14,7 +14,7 @@ import {
   toBytes,
   utf8ToBytes
 } from './crypto.js'
-import { magicWormhole } from 'web-spake2-js'
+import { magicWormhole } from 'web-spake2-js/magic-wormhole'
 
 // Default constants matching Go implementation
 export const WormholeCLIAppID = 'lothar.com/wormhole/text-or-file-xfer'

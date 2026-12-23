@@ -18,6 +18,8 @@ import {
 const CONNECT_TIMEOUT = 60_000
 const CLOSE_TIMEOUT = 2_000
 const MAX_RECORD_SIZE = 16 * 1024 * 1024
+// Room for handshakes, and for record overhead on top of a tenth of the file.
+const SPARE_BYTES = 1024 * 1024
 const HIGH_WATER_MARK = 8 * 1024 * 1024
 
 // Plaintext bytes per record; the sealed box is then exactly 16 KiB.
@@ -44,8 +46,9 @@ export function makeTransitMessage(relayAddress) {
 
 // Presents a message-based WebSocket as an ordered byte stream.
 class RelaySocket {
-  constructor(url) {
+  constructor(url, maxBytes) {
     this.url = url
+    this.allowance = maxBytes
     this.chunks = []
     this.available = 0
     this.error = null
@@ -67,7 +70,11 @@ class RelaySocket {
       this._fail(new Error(`transit relay connection to ${url} failed`))
     })
     this.ws.addEventListener('message', ({ data }) => {
+      if (this.error) return
       const bytes = typeof data === 'string' ? utf8ToBytes(data) : new Uint8Array(data)
+      // Browsers can't slow a WebSocket down, so unread data piles up in memory.
+      this.allowance -= bytes.length
+      if (this.allowance < 0) return this.abort(new Error('received more data than expected from transit relay'))
       this.chunks.push(bytes)
       this.available += bytes.length
       this.wake?.()
@@ -187,9 +194,10 @@ function encodeNonce(counter) {
   return nonce
 }
 
-export async function connectTransit(relayURL, transitKey, role, signal) {
+// expectedBytes is the size of the file this side will receive, if any.
+export async function connectTransit(relayURL, transitKey, role, signal, expectedBytes = 0) {
   signal?.throwIfAborted()
-  const socket = new RelaySocket(relayURL)
+  const socket = new RelaySocket(relayURL, expectedBytes * 1.1 + SPARE_BYTES)
   // Stays registered for the life of the socket so an abort also stops records.
   const onAbort = () => socket.abort(signal.reason)
   signal?.addEventListener('abort', onAbort, { once: true })

@@ -162,7 +162,6 @@ body:not([data-state='failed']) .alert { display: none; }
 [data-state='done'] .status span:first-child,
 [data-state='failed'] .status span:first-child,
 [data-state='offer'] .status span:nth-child(-n + 2) { margin-bottom: .75rem; }
-[data-state='offer'] .status span:nth-child(2) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; padding-bottom: .1em; }
 .keep-open { display: flex; gap: .75rem; align-items: center; max-width: 36rem; padding: .75rem 1rem; color: var(--bg); background: var(--fg); border-radius: var(--radius); line-height: 1.35; }
 .keep-open svg { flex: none; width: 1.75rem; height: 1.75rem; stroke-width: 2; }
 body:not([data-state='waiting'], [data-state='moving']) .keep-open,

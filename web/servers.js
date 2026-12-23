@@ -34,8 +34,10 @@ function load() {
   return { preset: 'least-authority' }
 }
 
+const PUBLIC = ['least-authority', 'magic-wormhole']
+
 let selection = load()
-let linked = null // servers named by a shared link, used for that transfer only
+let linked = null // servers named by a shared link, used only to receive it
 let showServers = () => {}
 
 export function currentServers() {
@@ -49,7 +51,8 @@ export function serversForLink() {
   return new URLSearchParams(PRESETS[preset] ? { servers: preset } : { servers: 'custom', ...custom }).toString()
 }
 
-// Returns 'known', 'custom', or 'invalid'. A link without servers keeps ours.
+// Returns 'known', 'ask', or 'invalid'. Only public servers and the ones already
+// in use here are known. A link without servers keeps ours.
 export function useServersFromLink(params) {
   const preset = params.get('servers')
   if (!preset) return 'known'
@@ -62,7 +65,7 @@ export function useServersFromLink(params) {
     linked = { preset, custom }
   }
   showServers()
-  return PRESETS[preset] ? 'known' : 'custom'
+  return PUBLIC.includes(preset) || (preset === 'local' && selection.preset === preset) ? 'known' : 'ask'
 }
 
 export const refreshServers = () => showServers()

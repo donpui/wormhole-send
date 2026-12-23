@@ -42,7 +42,7 @@ export class IncomingMessage {
       case TransferType.TransferText:
         return this.readText(p)
       case TransferType.TransferFile:
-        throw new Error('use chunks() to read a file')
+        throw new Error('use save() to receive a file')
       default:
         throw new Error(`unknown Receiver type ${this.Type}`)
     }
@@ -67,15 +67,16 @@ export class IncomingMessage {
     return toCopy
   }
 
-  // Accepts a file offer and yields its contents as Uint8Array chunks. Iterate to
-  // the end: only then is the sender told that the file arrived. Stopping early
-  // or an error in the consumer aborts the transfer.
-  chunks() {
+  // Accepts a file offer and calls write(chunks) with an async iterable of
+  // Uint8Array chunks. The sender is told that the file arrived only once write
+  // has read them all and resolved, so finish storing the file inside it. If it
+  // stops early or throws, the transfer fails on both sides.
+  async save(write) {
     this._startTransfer()
-    return this.acceptTransfer()
+    await this.acceptTransfer(write)
   }
 
-  // Rejects an incoming file. Must be called instead of chunks().
+  // Rejects an incoming file. Must be called instead of save().
   async reject() {
     this._startTransfer()
     await this.rejectTransfer()
@@ -174,7 +175,7 @@ export async function receive(client, code, options = {}) {
 
     await clientProto.writeAppData({ transit: makeTransitMessage(client._relayAddr()) })
 
-    fr.acceptTransfer = () => receiveChunks(client, rc, clientProto, filesize, options.signal)
+    fr.acceptTransfer = write => receiveFile(client, rc, clientProto, filesize, write, options.signal)
     fr.rejectTransfer = async () => {
       try {
         await clientProto.writeAppData({ error: 'transfer rejected' })
@@ -194,23 +195,26 @@ export async function receive(client, code, options = {}) {
   }
 }
 
-async function* receiveChunks(client, rc, protocol, filesize, signal) {
+async function receiveFile(client, rc, protocol, filesize, write, signal) {
   let connection
   let mood = 'errory'
   try {
     await protocol.writeAppData({ answer: { file_ack: 'ok' } })
     const transitKey = deriveTransitKey(protocol.sharedKey, client._appID())
-    connection = await connectTransit(client._transitURL(), transitKey, 'receiver', signal)
+    connection = await connectTransit(client._transitURL(), transitKey, 'receiver', signal, filesize)
 
     const hash = sha256.create()
     let received = 0
-    while (received < filesize) {
-      const chunk = await connection.readRecord()
-      received += chunk.length
-      if (received > filesize) throw new Error('sender sent more data than it offered')
-      hash.update(chunk)
-      yield chunk
-    }
+    await write((async function* () {
+      while (received < filesize) {
+        const chunk = await connection.readRecord()
+        received += chunk.length
+        if (received > filesize) throw new Error('sender sent more data than it offered')
+        hash.update(chunk)
+        yield chunk
+      }
+    })())
+    if (received !== filesize) throw new Error('the file was not read to the end')
 
     await connection.writeJSON({ ack: 'ok', sha256: bytesToHex(hash.digest()) })
     await connection.closeAfterPeer()
