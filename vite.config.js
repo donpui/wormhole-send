@@ -11,7 +11,9 @@ const csp = [
   "img-src 'self' data:",
   'connect-src ws: wss:', // the user can point the app at their own servers
   "base-uri 'none'",
-  "form-action 'none'"
+  "form-action 'none'",
+  "require-trusted-types-for 'script'", // web/language.js explains the one policy
+  'trusted-types page-texts'
 ].join('; ')
 
 export default defineConfig({

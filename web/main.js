@@ -1,6 +1,6 @@
 import { ENGLISH_WORDS, LITHUANIAN_WORDS, Client, TransferType, receive, sendFile, sendText } from '../src/index.js'
 import { setupCompletion } from './complete.js'
-import { chooseTarget, saveChunks } from './save.js'
+import { chooseTarget, safeName, saveChunks } from './save.js'
 import { language, setupLanguage, t } from './language.js'
 import { currentServers, forgetServersFromLink, refreshServers, serversForLink, setupServers, useServersFromLink } from './servers.js'
 
@@ -8,6 +8,20 @@ const $ = id => document.getElementById(id)
 const CODE = /^\d+(-[\p{L}\p{N}]+)+$/u
 
 const WORDS = { en: ENGLISH_WORDS, lt: LITHUANIAN_WORDS }
+
+// Another site could lay its own content over a framed page to steal clicks.
+// GitHub Pages can't send the header that forbids framing, so refuse here.
+if (window.top !== window.self) {
+  const warning = document.createElement('p')
+  warning.textContent = t('Another website is showing this page inside its own. Open it directly to use it safely.')
+  const link = document.createElement('a')
+  link.href = location.origin + location.pathname
+  link.target = '_blank'
+  link.rel = 'noopener'
+  link.textContent = t('Open Wormhole Send')
+  document.body.replaceChildren(warning, link)
+  throw new Error('refusing to run inside another page')
+}
 
 let cancel = null // AbortController of the running transfer
 let incoming = null // file offer waiting for a decision
@@ -39,7 +53,7 @@ function explain(error) {
   if (/transit relay/.test(message)) return t('The connection dropped before the file was complete. Start again with a new code.')
   if (/only text and single files/.test(message)) return t("The other person is sending a folder, which this page can't receive. Ask them to zip it.")
   if (error?.name === 'NotReadableError' || /size changed/.test(message)) return t("The file changed or can't be read. Choose it again.")
-  return t('Something went wrong: {message}', { message: message.replace(/^TransferError: /, '') })
+  return t('Something went wrong: {message}', { message: message.replace(/^TransferError: /, '').slice(0, 200) })
 }
 
 // The browser's own bar and the header take the colour of the panel on screen.
@@ -246,6 +260,7 @@ $('receive-form').addEventListener('submit', async event => {
       end('receive', 'message', t('You got a message'))
       return
     }
+    offer.Name = safeName(offer.Name)
     incoming = offer
     setState('receive', 'offer')
     setStatus('receive', t('Someone wants to send you'), offer.Name, formatSize(offer.TransferBytes))

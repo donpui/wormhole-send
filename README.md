@@ -28,14 +28,21 @@ The Magic Wormhole option works with the Python `wormhole` command and its
 default settings. That project's file relay only speaks TCP, so files pass
 through Least Authority's relay, which both browsers and the command can reach.
 
-### GitHub Pages
+### Deployment
 
-`.github/workflows/pages.yml` tests, builds, and deploys every push to `main`.
-Enable it once under Settings > Pages by choosing "GitHub Actions" as the source.
+The app lives at <https://send.boringapp.lt>, on GitHub Pages.
+`.github/workflows/pages.yml` tests and builds every pull request, and deploys
+every push to `main`. The domain is set under Settings > Pages and its DNS
+record is a CNAME to `donpui.github.io`. If Pages is ever turned off, delete that
+DNS record too, or someone else could claim the address. The address also appears
+in `web/index.html`, `web/public/robots.txt`, and `web/public/sitemap.xml`.
 
 Pages are served over HTTPS, so custom servers need `wss://` addresses. Browsers
 may block or ask about connecting from there to servers on this computer; use
 `bun run dev` for those.
+
+GitHub Pages can't send security headers. The build adds a Content Security
+Policy to the page instead, and the page refuses to run inside a frame.
 
 ## Current status
 

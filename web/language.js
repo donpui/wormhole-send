@@ -4,6 +4,10 @@ const KEY = 'wormhole-send-language'
 const LANGUAGES = ['en', 'lt']
 
 export const LT = {
+  // ---- Browser tab and search results
+  'Wormhole Send: private file and message transfer': 'Wormhole Send: privatus failų ir žinučių siuntimas',
+  'Send a file or a message straight from your browser, end-to-end encrypted. Share a short code or a link. Free, no account.': 'Siųskite failą ar žinutę tiesiai iš naršyklės, užšifruotą nuo siuntėjo iki gavėjo. Pasidalykite trumpu kodu arba nuoroda. Nemokamai, be paskyros.',
+
   // ---- First screen
   'Servers': 'Serveriai',
   'Language': 'Kalba',
@@ -51,6 +55,8 @@ export const LT = {
   'You got a message': 'Gavote žinutę',
 
   // ---- Problems
+  'Another website is showing this page inside its own. Open it directly to use it safely.': 'Šį puslapį savo viduje rodo kita svetainė. Kad naudotumėte saugiai, atidarykite jį tiesiogiai.',
+  'Open Wormhole Send': 'Atidaryti Wormhole Send',
   "The code didn't match. Each code works once, so start again with a new one.": 'Kodas netiko. Kiekvienas kodas veikia tik vieną kartą, todėl pradėkite iš naujo su nauju kodu.',
   'This code was already used. Ask for a new one.': 'Šis kodas jau panaudotas. Paprašykite naujo.',
   'The other person declined the file.': 'Kitas žmogus atsisakė failo.',
@@ -131,15 +137,29 @@ export function t(text, values = {}) {
   return result.replace(/\{(\w+)\}/g, (_, name) => values[name])
 }
 
+// The page's security policy lets only this policy write HTML, and it only
+// accepts texts that ship with the page.
+function makePolicy(texts) {
+  const known = new Set([...texts, ...Object.values(LT)])
+  const rules = {
+    createHTML(html) {
+      if (!known.has(html)) throw new TypeError('unknown text')
+      return html
+    }
+  }
+  return globalThis.trustedTypes?.createPolicy('page-texts', rules) || rules
+}
+
 export function setupLanguage(onChange) {
   const texts = [...document.querySelectorAll('[data-t]')].map(element => [element, element.innerHTML.trim()])
   const attributes = [...document.querySelectorAll('[data-t-attr]')].flatMap(element =>
     element.dataset.tAttr.split(' ').map(name => [element, name, element.getAttribute(name)]))
   const buttons = document.querySelectorAll('#language button')
+  const policy = makePolicy(texts.map(([, text]) => text))
 
   const apply = () => {
     document.documentElement.lang = current
-    for (const [element, text] of texts) element.innerHTML = t(text) // our own texts only
+    for (const [element, text] of texts) element.innerHTML = policy.createHTML(t(text))
     for (const [element, name, text] of attributes) element.setAttribute(name, t(text))
     for (const button of buttons) button.setAttribute('aria-pressed', button.value === current)
     onChange()

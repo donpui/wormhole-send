@@ -17,6 +17,15 @@ async function inBatches(chunks, write) {
   if (size) await write(new Blob(batch))
 }
 
+// The sender picks the name. Without this, invisible characters that reverse text
+// could make a program look like a document.
+export function safeName(name) {
+  return name
+    .replace(/[\p{Cc}\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu, '')
+    .replace(/[/\\:]/g, '_')
+    .trim() || 'file'
+}
+
 // Must run directly in a click handler. Throws AbortError if the user backs out.
 export async function chooseTarget(name) {
   if (!window.showSaveFilePicker) return null
