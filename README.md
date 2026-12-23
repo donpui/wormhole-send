@@ -59,15 +59,14 @@ Policy to the page instead, and the page refuses to run inside a frame.
   `magic-wormhole` 0.24.0.
 - The library modules use only APIs shared by browsers and Node 22+: hashing and
   HKDF come from `@noble/hashes`, randomness from `crypto.getRandomValues`, and
-  the mailbox connection from the native `WebSocket`. `vite.config.js`
-  replaces the Node modules that the pinned `web-spake2-js` still imports.
+  the mailbox connection from the native `WebSocket`.
 - Single files can be sent and received through a WebSocket Transit relay, also
   with Python peers. Directories and direct peer-to-peer connections are not
   implemented.
 
 This is not production-ready cryptographic software. `web-spake2-js` has not
-had a formal security audit and currently depends on the pure-JavaScript
-`elliptic` package. See `bun audit` before using it with sensitive data.
+had a formal security audit, and its Ed25519 arithmetic is not constant-time.
+See `bun audit` before using it with sensitive data.
 
 ## Command line
 
