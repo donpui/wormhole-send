@@ -136,8 +136,12 @@ if (!result.OK) throw result.Error
 const incoming = await receive(client, code)
 if (incoming.Type === TransferType.TransferFile) {
   // Ask the user about incoming.Name and incoming.TransferBytes first, then
-  // iterate to the end, or call incoming.reject().
-  for await (const chunk of incoming.chunks()) await writable.write(chunk)
+  // save it, or call incoming.reject(). The sender hears that the file arrived
+  // once this function is done, so finish storing it here.
+  await incoming.save(async chunks => {
+    for await (const chunk of chunks) await writable.write(chunk)
+    await writable.close()
+  })
 }
 ```
 

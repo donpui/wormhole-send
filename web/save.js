@@ -26,6 +26,12 @@ export function safeName(name) {
     .trim() || 'file'
 }
 
+// Shortens the middle, so the end that tells the file type is always in view.
+export function shortName(name) {
+  const letters = [...name]
+  return letters.length > 48 ? `${letters.slice(0, 27).join('')}…${letters.slice(-20).join('')}` : name
+}
+
 // Must run directly in a click handler. Throws AbortError if the user backs out.
 export async function chooseTarget(name) {
   if (!window.showSaveFilePicker) return null

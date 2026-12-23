@@ -12,9 +12,9 @@ async function setup(t, tamper) {
   return new Client({ rendezvousURL: mailbox.url, transitRelayURL: relay.url })
 }
 
-async function collect(chunks) {
+async function collect(incoming) {
   const parts = []
-  for await (const chunk of chunks) parts.push(chunk)
+  await incoming.save(async chunks => { for await (const chunk of chunks) parts.push(chunk) })
   return Buffer.concat(parts)
 }
 
@@ -31,12 +31,12 @@ for (const size of [0, 1, 16368, 16369, 1_000_000]) {
     assert.equal(incoming.Type, TransferType.TransferFile)
     assert.equal(incoming.Name, 'data.bin')
     assert.equal(incoming.TransferBytes, size)
-    assert.ok(data.equals(await collect(incoming.chunks())))
+    assert.ok(data.equals(await collect(incoming)))
     const { result } = await sending
     assert.ifError(result.Error)
     assert.equal(result.OK, true)
     assert.equal(progress, BigInt(size))
-    assert.throws(() => incoming.chunks(), /already accepted/)
+    await assert.rejects(incoming.save(async () => {}), /already accepted/)
   })
 }
 
@@ -69,21 +69,24 @@ test('a corrupted record is detected and never acknowledged', async t => {
     return bytes
   })
   const sending = send(client, randomBytes(100_000))
-  await assert.rejects(collect((await receive(client, CODE)).chunks()), /decrypt transit record/)
+  await assert.rejects(collect(await receive(client, CODE)), /decrypt transit record/)
   assert.equal((await sending).result.OK, false)
 })
 
 test('a dropped connection fails on both sides', async t => {
   const client = await setup(t, (bytes, index) => index < 5 ? bytes : null)
   const sending = send(client, randomBytes(100_000))
-  await assert.rejects(collect((await receive(client, CODE)).chunks()), /closed/)
+  await assert.rejects(collect(await receive(client, CODE)), /closed/)
   assert.equal((await sending).result.OK, false)
 })
 
 test('stopping early aborts the transfer', async t => {
   const client = await setup(t)
   const sending = send(client, randomBytes(100_000))
-  for await (const chunk of (await receive(client, CODE)).chunks()) { assert.ok(chunk.length); break }
+  const incoming = await receive(client, CODE)
+  await assert.rejects(incoming.save(async chunks => {
+    for await (const chunk of chunks) { assert.ok(chunk.length); break }
+  }), /not read to the end/)
   assert.equal((await sending).result.OK, false)
 })
 
@@ -116,8 +119,26 @@ test('cancelling mid-transfer fails on both sides', async t => {
   const cancel = new AbortController()
   const sending = send(client, randomBytes(1_000_000))
   const incoming = await receive(client, CODE, { signal: cancel.signal })
-  await assert.rejects(async () => {
-    for await (const chunk of incoming.chunks()) if (chunk) cancel.abort(new Error('cancelled'))
-  }, /cancelled/)
+  await assert.rejects(incoming.save(async chunks => {
+    for await (const chunk of chunks) if (chunk) cancel.abort(new Error('cancelled'))
+  }), /cancelled/)
+  assert.equal((await sending).result.OK, false)
+})
+
+test('the sender is not told "sent" when storing the file fails at the very end', async t => {
+  const client = await setup(t)
+  const sending = send(client, randomBytes(100_000))
+  const incoming = await receive(client, CODE)
+  await assert.rejects(incoming.save(async chunks => {
+    for await (const chunk of chunks) assert.ok(chunk.length)
+    throw new Error('disk full')
+  }), /disk full/)
+  assert.equal((await sending).result.OK, false)
+})
+
+test('a relay that floods the receiver is cut off', async t => {
+  const client = await setup(t, (bytes, index) => index === 4 ? Buffer.alloc(3_000_000) : bytes)
+  const sending = send(client, randomBytes(100_000))
+  await assert.rejects(collect(await receive(client, CODE)), /more data than expected/)
   assert.equal((await sending).result.OK, false)
 })

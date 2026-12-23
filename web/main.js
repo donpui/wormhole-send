@@ -1,7 +1,7 @@
 import { ENGLISH_WORDS, LITHUANIAN_WORDS, Client, TransferType, receive, sendFile, sendText } from '../src/index.js'
 import { setupCompletion } from './complete.js'
 import { MAX_LENGTH, qrCode } from './qr.js'
-import { chooseTarget, safeName, saveChunks } from './save.js'
+import { chooseTarget, safeName, saveChunks, shortName } from './save.js'
 import { language, setupLanguage, t } from './language.js'
 import { currentServers, forgetServersFromLink, refreshServers, serversForLink, setupServers, useServersFromLink } from './servers.js'
 
@@ -24,6 +24,7 @@ if (window.top !== window.self) {
   throw new Error('refusing to run inside another page')
 }
 
+let waitingLink = null // a link to start once this tab is visible
 let cancel = null // AbortController of the running transfer
 let incoming = null // file offer waiting for a decision
 
@@ -127,10 +128,13 @@ function progressReporter(view, total, sentence, name) {
 // The code is used up or gone, and so is its QR code.
 function hideShare() {
   $('share').hidden = true
+  $('code').textContent = ''
+  $('qr-image').firstElementChild.removeAttribute('d')
   $('qr').close()
 }
 
 function begin(view) {
+  waitingLink = null
   cancel = new AbortController()
   incoming = null
   hideShare()
@@ -159,6 +163,8 @@ function goHome() {
   incoming?.reject().catch(() => {})
   cancel = null
   incoming = null
+  hideShare()
+  for (const id of ['message', 'send-status', 'receive-status']) $(id).textContent = ''
   history.replaceState(null, '', location.pathname + location.search)
   forgetServersFromLink()
   show('home')
@@ -167,6 +173,8 @@ function goHome() {
 // ---- Send
 
 async function send(name, size, total, start) {
+  forgetServersFromLink() // they are for receiving that link, not for our own files
+  name = shortName(name)
   const signal = begin('send')
   setStatus('send', t('Getting a code'))
   const progress = progressReporter('send', total, 'Sending {name}', name)
@@ -272,7 +280,7 @@ $('receive-form').addEventListener('submit', async event => {
     offer.Name = safeName(offer.Name)
     incoming = offer
     setState('receive', 'offer')
-    setStatus('receive', t('Someone wants to send you'), offer.Name, formatSize(offer.TransferBytes))
+    setStatus('receive', t('Someone wants to send you'), shortName(offer.Name), formatSize(offer.TransferBytes))
     $('save').hidden = false
     $('receive-back').textContent = t('Decline')
   } catch (error) {
@@ -301,11 +309,11 @@ $('save').addEventListener('click', async () => {
   $('receive-back').textContent = t('Cancel')
   setState('receive', 'waiting')
   setStatus('receive', t('Connecting to the other person'))
-  const progress = progressReporter('receive', offer.TransferBytes, 'Receiving {name}', offer.Name)
+  const progress = progressReporter('receive', offer.TransferBytes, 'Receiving {name}', shortName(offer.Name))
 
-  async function* tracked() {
+  async function* tracked(chunks) {
     let received = 0
-    for await (const chunk of offer.chunks()) {
+    for await (const chunk of chunks) {
       received += chunk.length
       progress.update(received)
       yield chunk
@@ -313,11 +321,10 @@ $('save').addEventListener('click', async () => {
   }
 
   try {
-    await saveChunks(target, offer.Name, tracked())
+    await offer.save(chunks => saveChunks(target, offer.Name, tracked(chunks)))
     progress.stop()
-    end('receive', 'done', t('Received'), offer.Name, formatSize(offer.TransferBytes))
+    end('receive', 'done', t('Received'), shortName(offer.Name), formatSize(offer.TransferBytes))
   } catch (error) {
-    offer.reject().catch(() => {}) // only matters if saving failed before the transfer began
     progress.stop()
     if (signal.aborted) return
     fail('receive', explain(error))
@@ -370,8 +377,8 @@ function showLinkNote() {
 }
 
 // Handles a shared link, opened or pasted. It starts receiving by itself, except
-// when it names custom servers: a stranger's link must not make this browser
-// connect to an address of their choice without a click.
+// when it names custom servers or this computer: a stranger's link must not make
+// this browser connect to an address of their choice without a click.
 function openLink(link) {
   const [code, ...rest] = link.slice(link.indexOf('#') + 1).split('&')
   const parsed = parseCode(code)
@@ -384,9 +391,11 @@ function openLink(link) {
   window.scrollTo({ top: 0, behavior: 'instant' })
   $('code-input').value = parsed
   $('code-error').textContent = servers === 'invalid' ? t("This link's servers can't be used here. Ask the sender which servers they use.") : ''
-  if (servers === 'custom') showLinkNote()
+  if (servers === 'ask') showLinkNote()
   $('receive-form').querySelector('button').focus({ preventScroll: true })
-  if (servers === 'known') whenVisible(() => $('receive-form').requestSubmit())
+  // Only the newest link may start by itself, and only if nothing else has begun.
+  const waiting = waitingLink = servers === 'known' ? {} : null
+  if (waiting) whenVisible(() => { if (waitingLink === waiting) $('receive-form').requestSubmit() })
   return true
 }
 
