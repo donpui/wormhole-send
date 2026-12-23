@@ -6,7 +6,8 @@ const csp = [
   "style-src 'self'",
   "font-src 'self'",
   "img-src 'self' data:",
-  'connect-src ws: wss:', // the user can point the app at their own servers
+  // The user can point the app at their own servers. Lighthouse reads robots.txt from the page, so it needs 'self'.
+  "connect-src 'self' ws: wss:",
   "base-uri 'none'",
   "form-action 'none'",
   "require-trusted-types-for 'script'", // web/language.js explains the one policy
