@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#1d49c7">
+  <meta name="description" content="Send a file or a message straight from your browser, end-to-end encrypted. Share a short code or a link. Free, no account." data-t-attr="content">
+  <meta name="referrer" content="no-referrer">
+  <title data-t>Wormhole Send: private file and message transfer</title>
+  <link rel="canonical" href="https://send.boringapp.lt/">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Wormhole Send">
+  <meta property="og:url" content="https://send.boringapp.lt/">
+  <meta property="og:title" content="Wormhole Send: private file and message transfer">
+  <meta property="og:description" content="Send a file or a message straight from your browser, end-to-end encrypted. Share a short code or a link. Free, no account.">
+  <meta property="og:image" content="https://send.boringapp.lt/preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Wormhole Send. Private file and message transfer.">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="lt_LT">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.js"></script>
+</head>
+<body data-view="home" data-panel="send">
+  <header>
+    <h1>Wormhole Send</h1>
+    <button type="button" class="quiet" id="open-servers"><span data-t>Servers</span><span class="current">:&nbsp;<span class="server-name" id="server-name"></span></span></button>
+    <div id="language" role="group" aria-label="Language" data-t-attr="aria-label">
+      <button type="button" value="en" lang="en" aria-label="English">EN</button>
+      <button type="button" value="lt" lang="lt" aria-label="Lietuvių">LT</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="sides">
+    <section id="send" aria-labelledby="send-title">
+      <h2 id="send-title" tabindex="-1" data-t>Send</h2>
+      <div class="home">
+        <p data-t>Encrypted on your device. Only someone with the code can open it.</p>
+        <label class="button pick">
+          <input type="file" id="file">
+          <span class="resting" data-t>Choose a file</span><span class="dropping" data-t>Drop it here</span>
+        </label>
+        <form id="text-form">
+          <textarea id="text" rows="1" aria-label="Message" placeholder="Or write a message" data-t-attr="aria-label placeholder" required></textarea>
+          <button data-t>Send message</button>
+        </form>
+      </div>
+        <div class="active" id="send-stage">
+          <span class="lining"></span>
+          <div class="plate">
+            <div id="share" hidden>
+              <p data-t>Give this code to the other person. It works once.</p>
+              <output class="code" id="code"></output>
+              <div class="actions">
+                <button type="button" id="copy-link" data-t>Copy link</button>
+                <button type="button" class="quiet" id="copy-code" data-t>Copy code</button>
+              </div>
+            </div>
+            <strong class="percent" id="send-percent" role="progressbar" aria-label="Progress" data-t-attr="aria-label" aria-valuemin="0" aria-valuemax="100"></strong>
+            <svg class="mark tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg>
+            <svg class="mark alert" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.8v.1"/></svg>
+            <p class="status" id="send-status" role="status"></p>
+            <p class="keep-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5M12 17.2v.1"/></svg><span data-t><strong>Keep this tab open.</strong> Closing it stops the transfer<span class="early">, even before the other person has entered the code</span>.</span></p>
+            <p class="seen" data-t>The pattern is what the servers see.</p>
+            <div class="actions"><button type="button" class="quiet" id="send-back">Cancel</button></div>
+          </div>
+        </div>
+    </section>
+
+    <section id="receive" aria-labelledby="receive-title">
+      <h2 id="receive-title" tabindex="-1">Receive</h2>
+      <form class="home" id="receive-form">
+        <p id="link-note" role="status" hidden></p>
+        <label for="code-input" data-t>Code from the sender</label>
+        <div class="combo">
+          <input id="code-input" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="code-words" placeholder="7-guitar-volcano" data-t-attr="placeholder" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="code-error">
+          <ul id="code-words" role="listbox" aria-label="Matching words" data-t-attr="aria-label" hidden></ul>
+        </div>
+        <button data-t>Receive</button>
+        <p class="error" id="code-error" role="alert"></p>
+      </form>
+        <div class="active" id="receive-stage">
+          <span class="lining"></span>
+          <div class="plate">
+            <strong class="percent" id="receive-percent" role="progressbar" aria-label="Progress" data-t-attr="aria-label" aria-valuemin="0" aria-valuemax="100"></strong>
+            <svg class="mark tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg>
+            <svg class="mark alert" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.8v.1"/></svg>
+            <p class="status" id="receive-status" role="status"></p>
+            <p class="keep-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5M12 17.2v.1"/></svg><span data-t><strong>Keep this tab open.</strong> Closing it stops the transfer.</span></p>
+            <p class="seen" data-t>The pattern is what the servers see.</p>
+            <pre class="message" id="message" tabindex="0" aria-label="Received message" data-t-attr="aria-label" hidden></pre>
+            <div class="actions">
+              <button type="button" id="save" hidden data-t>Save file</button>
+              <button type="button" id="copy-message" hidden data-t>Copy message</button>
+              <button type="button" class="quiet" id="receive-back">Cancel</button>
+            </div>
+          </div>
+        </div>
+    </section>
+
+    </div>
+
+    <section id="privacy" aria-labelledby="privacy-title">
+      <a class="back" href="#" data-t>Back</a>
+      <h2 id="privacy-title" tabindex="-1" data-t>How it stays private</h2>
+      <div class="crossing">
+        <div><span data-t>You</span><strong data-t>Passport scan.pdf</strong></div>
+        <div class="between"><span class="lining"></span><strong data-t>What the servers see</strong></div>
+        <div><span data-t>The other person</span><strong data-t>Passport scan.pdf</strong></div>
+      </div>
+      <div class="facts">
+        <div>
+          <h3 data-t>The protocol</h3>
+          <p data-t>Wormhole Send uses <a href="https://github.com/magic-wormhole/magic-wormhole-protocols" target="_blank" rel="noopener">Magic Wormhole</a>, an open protocol. The code lets both devices agree on a secret key without revealing it to anyone in between. Everything is encrypted with that key before it leaves your device.</p>
+          <p data-t>The number in the code tells the server which two devices to connect. The words are never sent to it.</p>
+        </div>
+        <div>
+          <h3 data-t>The code</h3>
+          <p data-t>A code works once. Someone guessing the words gets a single try, and a wrong guess ends the transfer. With the English words used here, the chance of guessing right is about 1 in 4 million.</p>
+          <p data-t>Anyone who uses the code before the other person does can take what you send, so share it somewhere you trust.</p>
+          <p data-t>Opening a shared link starts receiving at once, but a file is saved only after you accept it. The code sits after the # sign in the link, a part that browsers don't send to the site hosting this page.</p>
+        </div>
+        <div>
+          <h3 data-t>The servers</h3>
+          <p><span data-t>You are using:</span> <strong class="server-name"></strong>. <span data-t>You can change them at the top of the page.</span></p>
+          <dl>
+            <dt><b data-t>Mailbox</b> <span id="mailbox-host"></span></dt>
+            <dd data-t>Connects the two devices and passes short encrypted messages between them, including any message you write.</dd>
+            <dt><b data-t>Relay</b> <span id="relay-host"></span></dt>
+            <dd data-t>Passes the encrypted file from one device to the other while both pages are open.</dd>
+          </dl>
+        </div>
+        <div>
+          <h3 data-t>What others can still see</h3>
+          <p data-t>The servers see your IP address, when you connect, and roughly how much you send. They can't see the content, the file name, or the words in the code. This page can't control what they log.</p>
+          <p data-t>This page has no accounts, cookies, or analytics. Your browser remembers only your choice of servers and language. GitHub hosts the page and can see that you visited.</p>
+        </div>
+        <div>
+          <h3 data-t>Limits</h3>
+          <p data-t>The encryption used here has not had an independent security audit. Don't rely on it if a mistake could put someone in danger.</p>
+          <p data-t>You can read the <a href="https://github.com/donpui/wormhole-send" target="_blank" rel="noopener">source code on GitHub</a>.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <a href="#privacy" data-t>Privacy</a>
+    <a href="https://github.com/donpui/wormhole-send" target="_blank" rel="noopener">GitHub</a>
+  </footer>
+
+  <dialog id="servers" aria-labelledby="servers-title">
+    <form method="dialog" id="servers-form">
+      <h2 id="servers-title" data-t>Servers</h2>
+      <p data-t>Both people must use the same servers. A copied link includes your choice.</p>
+      <label class="choice"><input type="radio" name="preset" value="least-authority"> <span data-t><strong>Least Authority</strong> Public servers, no setup needed</span></label>
+      <label class="choice"><input type="radio" name="preset" value="magic-wormhole"> <span data-t><strong>Magic Wormhole</strong> For people using the standard <code>wormhole</code> command. Files pass through Least Authority's relay.</span></label>
+      <label class="choice"><input type="radio" name="preset" value="local"> <span data-t><strong>This computer</strong> Started with docker compose</span></label>
+      <label class="choice"><input type="radio" name="preset" value="custom"> <span data-t><strong>Custom</strong> Enter your own addresses</span></label>
+      <fieldset id="custom">
+        <label><span data-t>Mailbox</span> <input name="mailbox" placeholder="wss://example.com/v1" spellcheck="false"></label>
+        <label><span data-t>Transit relay</span> <input name="relay" placeholder="wss://relay.example.com" spellcheck="false"></label>
+        <label><span data-t>Relay TCP address, for command line users (optional)</span> <input name="tcp" placeholder="relay.example.com:4001" spellcheck="false"></label>
+      </fieldset>
+      <p class="error" id="servers-error" role="alert"></p>
+      <div class="actions">
+        <button data-t>Save servers</button>
+        <button type="button" class="quiet" id="close-servers" data-t>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

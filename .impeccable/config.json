@@ -1,0 +1,22 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "hyperlegible next variable\",system-ui,sans-serif",
+        "createdAt": "2026-12-23T18:23:38.712Z"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "web/index.html"
+        ],
+        "createdAt": "2026-12-23T18:33:46.513Z",
+        "reason": "Agent: false positive. Panels use padding var(--side); measured 21px at 320, 23px at 390 and 77px at 1280 wide"
+      }
+    ]
+  }
+}
