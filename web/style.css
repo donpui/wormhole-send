@@ -137,7 +137,7 @@ textarea:placeholder-shown + button { display: none; }
 
 /* ---- A transfer owns the whole screen */
 body:is([data-view='send'], [data-view='receive']) section { min-height: calc(100svh - var(--bar)); justify-content: flex-end; }
-body:is([data-view='send'], [data-view='receive']) h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body:is([data-view='send'], [data-view='receive']) .sides h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .lining { position: absolute; inset: 0; background: var(--fg); mask: var(--weave) 0 0 / 20px; }
 .active .lining { clip-path: inset(0 calc((1 - var(--progress, 0)) * 100%) 0 0); transition: clip-path .25s linear; }
 .plate { position: relative; display: grid; justify-items: start; gap: 1.5rem; }
@@ -189,6 +189,8 @@ dialog { width: min(32rem, calc(100% - 2rem)); padding: 1.75rem; border: 1px sol
 dialog::backdrop { background: rgb(0 0 0 / .65); }
 dialog h2 { font-size: 1.5rem; letter-spacing: 0; }
 dialog form { gap: 1rem; }
+/* Always dark on light, which cameras need, and as large as the window allows. */
+#qr-image { display: block; width: min(100%, 20rem, 100dvh - 17rem); min-width: 10rem; margin-inline: auto; background: #fff; fill: #000; stroke: none; border-radius: var(--radius); }
 .choice { display: flex; gap: .75rem; align-items: baseline; cursor: pointer; }
 .choice strong { display: block; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: .75rem; }

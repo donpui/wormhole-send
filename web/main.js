@@ -1,5 +1,6 @@
 import { ENGLISH_WORDS, LITHUANIAN_WORDS, Client, TransferType, receive, sendFile, sendText } from '../src/index.js'
 import { setupCompletion } from './complete.js'
+import { MAX_LENGTH, qrCode } from './qr.js'
 import { chooseTarget, safeName, saveChunks } from './save.js'
 import { language, setupLanguage, t } from './language.js'
 import { currentServers, forgetServersFromLink, refreshServers, serversForLink, setupServers, useServersFromLink } from './servers.js'
@@ -123,10 +124,17 @@ function progressReporter(view, total, sentence, name) {
   }
 }
 
+// The code is used up or gone, and so is its QR code.
+function hideShare() {
+  $('share').hidden = true
+  $('qr').close()
+}
+
 function begin(view) {
   cancel = new AbortController()
   incoming = null
-  for (const id of ['share', 'message', 'save', 'copy-message']) $(id).hidden = true
+  hideShare()
+  for (const id of ['message', 'save', 'copy-message']) $(id).hidden = true
   $(`${view}-back`).textContent = t('Cancel')
   setState(view, 'waiting')
   show(view)
@@ -168,19 +176,20 @@ async function send(name, size, total, start) {
     onCode(code) {
       if (signal.aborted) return
       $('code').textContent = code
+      $('open-qr').hidden = shareLink().length > MAX_LENGTH // very long server addresses
       $('share').hidden = false
       setStatus('send', t('Waiting for the other person'), [name, size].filter(Boolean).join(', '))
     },
     progressFunc(sent) {
       if (signal.aborted) return
-      $('share').hidden = true
+      hideShare()
       progress.update(Number(sent))
     }
   })
 
   progress.stop()
   if (signal.aborted) return
-  $('share').hidden = true
+  hideShare()
   if (result.OK) end('send', 'done', t('Sent'), name, size)
   else fail('send', explain(result.Error))
   return result.OK
@@ -334,8 +343,20 @@ function setupCopy(id, getText) {
   })
 }
 
+const shareLink = () =>
+  `${location.origin}${location.pathname}#${encodeURIComponent($('code').textContent)}&${serversForLink()}`
+
+$('open-qr').addEventListener('click', () => {
+  const rows = qrCode(shareLink())
+  const size = rows.length + 8 // with the light border of four modules
+  const dark = rows.flatMap((row, y) => row.map((on, x) => on ? `M${x + 4} ${y + 4}h1v1h-1z` : ''))
+  $('qr-image').setAttribute('viewBox', `0 0 ${size} ${size}`)
+  $('qr-image').setAttribute('shape-rendering', 'crispEdges')
+  $('qr-image').firstElementChild.setAttribute('d', dark.join(''))
+  $('qr').showModal()
+})
 setupCopy('copy-code', () => $('code').textContent)
-setupCopy('copy-link', () => `${location.origin}${location.pathname}#${encodeURIComponent($('code').textContent)}&${serversForLink()}`)
+setupCopy('copy-link', shareLink)
 setupCopy('copy-message', () => $('message').textContent)
 $('send-back').addEventListener('click', goHome)
 $('receive-back').addEventListener('click', goHome)

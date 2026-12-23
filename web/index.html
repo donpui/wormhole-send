@@ -60,6 +60,7 @@
               <div class="actions">
                 <button type="button" id="copy-link" data-t>Copy link</button>
                 <button type="button" class="quiet" id="copy-code" data-t>Copy code</button>
+                <button type="button" class="quiet" id="open-qr" data-t>QR code</button>
               </div>
             </div>
             <strong class="percent" id="send-percent" role="progressbar" aria-label="Progress" data-t-attr="aria-label" aria-valuemin="0" aria-valuemax="100"></strong>
@@ -154,6 +155,15 @@
     <a href="#privacy" data-t>Privacy</a>
     <a href="https://github.com/donpui/wormhole-send" target="_blank" rel="noopener">GitHub</a>
   </footer>
+
+  <dialog id="qr" aria-labelledby="qr-title">
+    <form method="dialog">
+      <h2 id="qr-title" data-t>QR code</h2>
+      <p data-t>Scan it with the camera of the receiving device. It opens the link there and starts receiving.</p>
+      <svg id="qr-image" role="img" aria-label="QR code" data-t-attr="aria-label"><path/></svg>
+      <button data-t>Close</button>
+    </form>
+  </dialog>
 
   <dialog id="servers" aria-labelledby="servers-title">
     <form method="dialog" id="servers-form">

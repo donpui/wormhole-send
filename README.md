@@ -21,8 +21,12 @@ it names custom servers.
 
 The page is in English and Lithuanian. It starts in the browser's language, and
 EN | LT at the top changes it. New codes use words of the same language;
-Lithuanian ones have no special letters. All texts are in `web/language.js`. The Receive field completes words as they are
+Lithuanian ones have no special letters. All texts are in `web/language.js`.
+The Receive field completes words as they are
 typed, from both lists and from the one the `wormhole` command uses.
+
+The sender can also show the link as a QR code for a phone to scan. `web/qr.js`
+makes it on the device.
 
 The Magic Wormhole option works with the Python `wormhole` command and its
 default settings. That project's file relay only speaks TCP, so files pass

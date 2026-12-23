@@ -96,7 +96,7 @@ Flat. No shadows. Colour separates panels.
 ## Components
 
 - **Bar.** Sticky, continuing the colours beneath it: name, the Servers button, which shows the current servers when there is room, and EN | LT, with the current language filled in.
-- **Footer.** Small Privacy and GitHub links, always visible on the first screen. The Servers button, the language switch, and the footer are hidden during a transfer.
+- **Footer.** Small Privacy and GitHub links, always visible on the first screen. The Servers button, the language switch, and the footer are hidden during a transfer. The QR code opens in a dialog, always dark on white so cameras can read it.
 - **Lining.** The basketweave tint, drawn through a CSS mask in the panel's text colour. It fills the screen from left to right as bytes move, with the numbers on a solid plate.
 - **Buttons.** One filled button per step, outlined ones for alternatives.
 - **Keep-open notice.** Filled block with a warning icon, shown to both sides while waiting or moving data, because closing the tab ends the transfer.
