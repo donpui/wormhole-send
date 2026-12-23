@@ -1,18 +1,18 @@
 // Minimal in-process mailbox and transit relay, enough to connect two clients.
-import { once } from 'node:events'
-import { WebSocketServer } from 'ws'
 
-async function listen(onConnection) {
-  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' })
-  server.on('connection', onConnection)
-  await once(server, 'listening')
-  return {
-    url: `ws://127.0.0.1:${server.address().port}`,
-    close() {
-      for (const socket of server.clients) socket.terminate()
-      server.close()
+// `onConnection(socket)` returns the handlers for that connection.
+function listen(onConnection) {
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch: (request, server) => server.upgrade(request, { data: {} }) ? undefined : new Response(null, { status: 400 }),
+    websocket: {
+      open(socket) { socket.data = onConnection(socket) },
+      message(socket, data) { socket.data.message(data) },
+      close(socket) { socket.data.close?.() }
     }
-  }
+  })
+  return { url: `ws://127.0.0.1:${server.port}`, close: () => server.stop(true) }
 }
 
 export function startMailbox() {
@@ -22,7 +22,7 @@ export function startMailbox() {
     let side
     let mailbox
     send({ type: 'welcome', welcome: {} })
-    socket.on('message', data => {
+    return { message(data) {
       const command = JSON.parse(data)
       send({ type: 'ack', id: command.id })
       if (command.type === 'bind') side = command.side
@@ -41,7 +41,7 @@ export function startMailbox() {
         mailbox.messages.push(message)
         mailbox.listeners.forEach(deliver => deliver(message))
       }
-    })
+    } }
   })
 }
 
@@ -51,7 +51,7 @@ export function startRelay(tamper = bytes => bytes) {
   let forwarded = 0
   return listen(socket => {
     let peer
-    socket.on('message', data => {
+    const message = data => {
       if (peer) {
         const bytes = tamper(data, forwarded++)
         if (bytes) peer.send(bytes)
@@ -70,7 +70,7 @@ export function startRelay(tamper = bytes => bytes) {
       setPeer(socket)
       peer.send(Buffer.from('ok\n'))
       socket.send(Buffer.from('ok\n'))
-    })
-    socket.on('close', () => peer?.close())
+    }
+    return { message, close: () => peer?.close() }
   })
 }
