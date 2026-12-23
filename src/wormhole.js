@@ -32,6 +32,8 @@ export class Client {
     // TCP "host:port" of that same relay, advertised to peers without WebSocket.
     this.transitRelayAddress = options.transitRelayAddress || null
     this.passPhraseComponentLength = options.passPhraseComponentLength || 2
+    // Word list for generated codes; undefined means English.
+    this.words = options.words
     this.verifierOk = options.verifierOk || null
   }
 

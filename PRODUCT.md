@@ -22,6 +22,7 @@ Both people are present at the same time and keep the page open until the transf
 - One file or one message per code. Folders and several files must be zipped first.
 - Static site on GitHub Pages. No backend, analytics, or third-party requests; fonts are self-hosted.
 - The receiver sees the name and size, then accepts or declines. A link carries the code and the servers and starts receiving at once; links with custom servers wait for a click.
+- English and Lithuanian. Code words follow the page's language.
 - Servers can be switched between Least Authority, Magic Wormhole, this computer, and custom addresses; both people need the same ones.
 - Public servers limit connections, so "can't reach the server" must suggest waiting.
 - `web-spake2-js` has no security audit. Do not claim audited, certified, or unbreakable security.

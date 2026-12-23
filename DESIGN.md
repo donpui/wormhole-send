@@ -18,7 +18,7 @@ colors:
 typography:
   display:
     fontFamily: "Atkinson Hyperlegible Next Variable, system-ui, sans-serif"
-    fontSize: "clamp(2.5rem, 10.5vw, 8rem)"
+    fontSize: "clamp(2.5rem, 7.5vw, 6rem)"
     fontWeight: 750
     lineHeight: 1
     letterSpacing: "-0.03em"
@@ -95,10 +95,12 @@ Flat. No shadows. Colour separates panels.
 
 ## Components
 
-- **Bar.** Sticky, continuing the colours beneath it: name and the Servers button, which shows the current servers when there is room.
-- **Footer.** Small Privacy and GitHub links, always visible on the first screen. The Servers button and the footer are hidden during a transfer.
+- **Bar.** Sticky, continuing the colours beneath it: name, the Servers button, which shows the current servers when there is room, and EN | LT, with the current language filled in.
+- **Footer.** Small Privacy and GitHub links, always visible on the first screen. The Servers button, the language switch, and the footer are hidden during a transfer.
 - **Lining.** The basketweave tint, drawn through a CSS mask in the panel's text colour. It fills the screen from left to right as bytes move, with the numbers on a solid plate.
 - **Buttons.** One filled button per step, outlined ones for alternatives.
+- **Keep-open notice.** Filled block with a warning icon, shown to both sides while waiting or moving data, because closing the tab ends the transfer.
+- **Word list.** White popover under the code field with up to five words, in the panel's colour. The chosen one is inverted.
 - **Field error.** A white block with red text and an icon, readable on every panel.
 
 ## Do's and Don'ts

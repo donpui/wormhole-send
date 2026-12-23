@@ -1,9 +1,7 @@
 import { randomInt } from './crypto.js'
 
-// Wordlist for generating passphrases (simplified version)
-// In production, use the full PGP wordlist
-
-const WORDS = [
+// Words for generated codes.
+export const ENGLISH_WORDS = [
   'abandon', 'ability', 'able', 'about', 'above', 'absent', 'absorb', 'abstract',
   'absurd', 'abuse', 'access', 'accident', 'account', 'accuse', 'achieve', 'acid',
   'acoustic', 'acquire', 'across', 'act', 'action', 'actor', 'actual', 'adapt',
@@ -263,11 +261,10 @@ const WORDS = [
   'young', 'youth', 'zebra', 'zero', 'zone', 'zoo'
 ]
 
-export function chooseWords(count = 2) {
+export function chooseWords(count = 2, list = ENGLISH_WORDS) {
   const words = []
   for (let i = 0; i < count; i++) {
-    const randomIndex = randomInt(WORDS.length)
-    words.push(WORDS[randomIndex])
+    words.push(list[randomInt(list.length)])
   }
   return words.join('-')
 }

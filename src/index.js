@@ -5,5 +5,7 @@
 export { Client, WormholeCLIAppID, DefaultRendezvousURL } from './wormhole.js'
 export { sendText, sendFile, SendResult } from './send.js'
 export { receive, IncomingMessage, TransferType } from './recv.js'
+export { ENGLISH_WORDS } from './wordlist.js'
+export { LITHUANIAN_WORDS } from './wordlist-lt.js'
 export { RendezvousClient } from './rendezvous.js'
 

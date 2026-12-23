@@ -1,4 +1,6 @@
 // Which mailbox and relay to use, remembered in this browser.
+import { t } from './language.js'
+
 const KEY = 'wormhole-send-servers'
 
 const PRESETS = {
@@ -63,6 +65,8 @@ export function useServersFromLink(params) {
   return PRESETS[preset] ? 'known' : 'custom'
 }
 
+export const refreshServers = () => showServers()
+
 export function forgetServersFromLink() {
   linked = null
   showServers()
@@ -71,17 +75,17 @@ export function forgetServersFromLink() {
 function checkURL(value, label) {
   let url
   try { url = new URL(value) } catch {}
-  if (!url || !/^wss?:$/.test(url.protocol)) throw new Error(`${label} must be an address starting with wss:// or ws://`)
+  if (!url || !/^wss?:$/.test(url.protocol)) throw new Error(t('{label} must be an address starting with wss:// or ws://', { label }))
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
   if (location.protocol === 'https:' && url.protocol === 'ws:' && !local) {
-    throw new Error(`${label} must start with wss:// because this page uses HTTPS`)
+    throw new Error(t('{label} must start with wss:// because this page uses HTTPS', { label }))
   }
 }
 
 function checkCustom({ mailbox, relay, tcp }) {
-  checkURL(mailbox, 'Mailbox')
-  checkURL(relay, 'Transit relay')
-  if (tcp && !/^[^\s/]+:\d+$/.test(tcp)) throw new Error('Relay TCP address must look like host:port')
+  checkURL(mailbox, t('Mailbox'))
+  checkURL(relay, t('Transit relay'))
+  if (tcp && !/^[^\s/]+:\d+$/.test(tcp)) throw new Error(t('Relay TCP address must look like host:port'))
 }
 
 export function setupServers() {
@@ -89,7 +93,7 @@ export function setupServers() {
   const form = $('servers-form')
   showServers = () => {
     const { name, mailbox, relay } = currentServers()
-    for (const element of document.querySelectorAll('.server-name')) element.textContent = name
+    for (const element of document.querySelectorAll('.server-name')) element.textContent = t(name)
     $('mailbox-host').textContent = new URL(mailbox).host
     $('relay-host').textContent = new URL(relay).host
   }
@@ -123,5 +127,4 @@ export function setupServers() {
     try { localStorage.setItem(KEY, JSON.stringify(selection)) } catch {}
     showServers()
   })
-  showServers()
 }

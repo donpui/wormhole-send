@@ -39,7 +39,7 @@ async function sendWith(client, options, transfer) {
       await rc.openMailbox(mailbox)
     } else {
       const nameplate = await rc.createMailbox()
-      code = `${nameplate}-${chooseWords(client._wordCount())}`
+      code = `${nameplate}-${chooseWords(client._wordCount(), client.words)}`
       const mailbox = await rc.attachMailbox(nameplate)
       await rc.openMailbox(mailbox)
     }

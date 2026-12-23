@@ -1,39 +1,45 @@
-import { Client, TransferType, receive, sendFile, sendText } from '../src/index.js'
+import { ENGLISH_WORDS, LITHUANIAN_WORDS, Client, TransferType, receive, sendFile, sendText } from '../src/index.js'
+import { setupCompletion } from './complete.js'
 import { chooseTarget, saveChunks } from './save.js'
-import { currentServers, forgetServersFromLink, serversForLink, setupServers, useServersFromLink } from './servers.js'
+import { language, setupLanguage, t } from './language.js'
+import { currentServers, forgetServersFromLink, refreshServers, serversForLink, setupServers, useServersFromLink } from './servers.js'
 
 const $ = id => document.getElementById(id)
 const CODE = /^\d+(-[\p{L}\p{N}]+)+$/u
+
+const WORDS = { en: ENGLISH_WORDS, lt: LITHUANIAN_WORDS }
 
 let cancel = null // AbortController of the running transfer
 let incoming = null // file offer waiting for a decision
 
 function makeClient() {
   const { mailbox, relay, tcp } = currentServers()
-  return new Client({ rendezvousURL: mailbox, transitRelayURL: relay, transitRelayAddress: tcp })
+  return new Client({ rendezvousURL: mailbox, transitRelayURL: relay, transitRelayAddress: tcp, words: WORDS[language()] })
 }
 
 function formatSize(bytes) {
-  const units = ['bytes', 'KB', 'MB', 'GB', 'TB']
+  const units = [language() === 'lt' ? 'B' : 'bytes', 'KB', 'MB', 'GB', 'TB']
   let unit = 0
   while (bytes >= 1000 && unit < units.length - 1) { bytes /= 1000; unit++ }
-  return `${unit && bytes < 10 ? bytes.toFixed(1) : Math.round(bytes)} ${units[unit]}`
+  const digits = unit && bytes < 10 ? 1 : 0
+  const number = bytes.toLocaleString(language(), { minimumFractionDigits: digits, maximumFractionDigits: digits })
+  return `${number} ${units[unit]}`
 }
 
 function explain(error) {
   const message = error?.message || String(error)
-  if (/decrypt message failed/.test(message)) return "The code didn't match. Each code works once, so start again with a new one."
-  if (/crowded/.test(message)) return 'This code was already used. Ask for a new one.'
-  if (/transfer rejected/.test(message)) return 'The other person declined the file.'
-  if (/transfer cancelled/.test(message)) return 'The other person cancelled.'
+  if (/decrypt message failed/.test(message)) return t("The code didn't match. Each code works once, so start again with a new one.")
+  if (/crowded/.test(message)) return t('This code was already used. Ask for a new one.')
+  if (/transfer rejected/.test(message)) return t('The other person declined the file.')
+  if (/transfer cancelled/.test(message)) return t('The other person cancelled.')
   if (/mailbox connection|rendezvous connection|connection timeout/.test(message)) {
-    return "Can't reach the server. It may be limiting connections, so wait a minute and try again."
+    return t("Can't reach the server. It may be limiting connections, so wait a minute and try again.")
   }
-  if (/timeout waiting for the peer/.test(message)) return "Couldn't connect to the other person. Check that you both use the same servers."
-  if (/transit relay/.test(message)) return 'The connection dropped before the file was complete. Start again with a new code.'
-  if (/only text and single files/.test(message)) return 'The other person is sending a folder, which this page can’t receive. Ask them to zip it.'
-  if (error?.name === 'NotReadableError' || /size changed/.test(message)) return "The file changed or can't be read. Choose it again."
-  return `Something went wrong: ${message.replace(/^TransferError: /, '')}`
+  if (/timeout waiting for the peer/.test(message)) return t("Couldn't connect to the other person. Check that you both use the same servers.")
+  if (/transit relay/.test(message)) return t('The connection dropped before the file was complete. Start again with a new code.')
+  if (/only text and single files/.test(message)) return t("The other person is sending a folder, which this page can't receive. Ask them to zip it.")
+  if (error?.name === 'NotReadableError' || /size changed/.test(message)) return t("The file changed or can't be read. Choose it again.")
+  return t('Something went wrong: {message}', { message: message.replace(/^TransferError: /, '') })
 }
 
 // The browser's own bar and the header take the colour of the panel on screen.
@@ -50,7 +56,7 @@ function tintBrowser() {
 function setFromLink(fromLink) {
   document.body.classList.toggle('from-link', fromLink)
   $('link-note').hidden = true
-  $('receive-title').textContent = fromLink ? 'Someone wants to send you something private' : 'Receive'
+  $('receive-title').textContent = fromLink ? t('Someone wants to send you something private') : t('Receive')
 }
 
 function show(view) {
@@ -79,7 +85,7 @@ function setState(view, state) {
 }
 
 // Fills the screen with the lining, at most once per frame.
-function progressReporter(view, total, verb, name) {
+function progressReporter(view, total, sentence, name) {
   let done = 0
   let frame = 0
   const percent = $(`${view}-percent`)
@@ -88,7 +94,7 @@ function progressReporter(view, total, verb, name) {
     const ratio = total ? done / total : 1
     if (document.body.dataset.state !== 'moving') {
       setState(view, 'moving')
-      setStatus(view, `${verb} ${name}`, total && formatSize(total))
+      setStatus(view, t(sentence, { name }), total && formatSize(total))
     }
     $(`${view}-stage`).style.setProperty('--progress', ratio)
     percent.textContent = `${Math.floor(ratio * 100)}%`
@@ -107,7 +113,7 @@ function begin(view) {
   cancel = new AbortController()
   incoming = null
   for (const id of ['share', 'message', 'save', 'copy-message']) $(id).hidden = true
-  $(`${view}-back`).textContent = 'Cancel'
+  $(`${view}-back`).textContent = t('Cancel')
   setState(view, 'waiting')
   show(view)
   return cancel.signal
@@ -118,7 +124,7 @@ function end(view, state, ...status) {
   incoming = null
   setState(view, state)
   setStatus(view, ...status)
-  $(`${view}-back`).textContent = view === 'send' ? 'Send something else' : 'Receive something else'
+  $(`${view}-back`).textContent = view === 'send' ? t('Send something else') : t('Receive something else')
 }
 
 function fail(view, message) {
@@ -140,8 +146,8 @@ function goHome() {
 
 async function send(name, size, total, start) {
   const signal = begin('send')
-  setStatus('send', 'Getting a code')
-  const progress = progressReporter('send', total, 'Sending', name)
+  setStatus('send', t('Getting a code'))
+  const progress = progressReporter('send', total, 'Sending {name}', name)
 
   const { result } = await start(makeClient(), {
     signal,
@@ -149,7 +155,7 @@ async function send(name, size, total, start) {
       if (signal.aborted) return
       $('code').textContent = code
       $('share').hidden = false
-      setStatus('send', 'Waiting for the other person', [name, size].filter(Boolean).join(', '))
+      setStatus('send', t('Waiting for the other person'), [name, size].filter(Boolean).join(', '))
     },
     progressFunc(sent) {
       if (signal.aborted) return
@@ -161,7 +167,7 @@ async function send(name, size, total, start) {
   progress.stop()
   if (signal.aborted) return
   $('share').hidden = true
-  if (result.OK) end('send', 'done', 'Sent', name, size)
+  if (result.OK) end('send', 'done', t('Sent'), name, size)
   else fail('send', explain(result.Error))
   return result.OK
 }
@@ -179,7 +185,7 @@ $('file').addEventListener('change', event => {
 $('text-form').addEventListener('submit', async event => {
   event.preventDefault()
   const text = $('text').value
-  const sent = await send('your message', '', 0, (client, options) => sendText(client, text, options))
+  const sent = await send(t('your message'), '', 0, (client, options) => sendText(client, text, options))
   if (sent) $('text').value = '' // kept after a failure, so it can be sent again
 })
 
@@ -202,7 +208,7 @@ addEventListener('drop', event => {
   const items = [...event.dataTransfer.items].filter(item => item.kind === 'file')
   if (items.length !== 1 || items[0].webkitGetAsEntry?.()?.isDirectory) {
     begin('send')
-    fail('send', 'Drop one file at a time. To send a folder or several files, zip them first.')
+    fail('send', t('Drop one file at a time. To send a folder or several files, zip them first.'))
     return
   }
   sendChosenFile(event.dataTransfer.files[0])
@@ -224,12 +230,12 @@ $('receive-form').addEventListener('submit', async event => {
   if ($('code-input').value.includes('#') && openLink($('code-input').value)) return
   const code = parseCode($('code-input').value)
   $('code-input').setAttribute('aria-invalid', !code)
-  $('code-error').textContent = code ? '' : 'Codes start with a number, like 7-guitar-revenge.'
+  $('code-error').textContent = code ? '' : t('Codes start with a number, like {example}.', { example: $('code-input').placeholder })
   if (!code) return $('code-input').focus()
   $('code-input').value = ''
 
   const signal = begin('receive')
-  setStatus('receive', 'Connecting to the other person')
+  setStatus('receive', t('Connecting to the other person'))
   try {
     const offer = await receive(makeClient(), code, { signal })
     if (signal.aborted) return
@@ -237,14 +243,14 @@ $('receive-form').addEventListener('submit', async event => {
       $('message').textContent = offer.textData
       $('message').hidden = false
       $('copy-message').hidden = false
-      end('receive', 'message', 'You got a message')
+      end('receive', 'message', t('You got a message'))
       return
     }
     incoming = offer
     setState('receive', 'offer')
-    setStatus('receive', 'Someone wants to send you', offer.Name, formatSize(offer.TransferBytes))
+    setStatus('receive', t('Someone wants to send you'), offer.Name, formatSize(offer.TransferBytes))
     $('save').hidden = false
-    $('receive-back').textContent = 'Decline'
+    $('receive-back').textContent = t('Decline')
   } catch (error) {
     if (!signal.aborted) fail('receive', explain(error))
   }
@@ -268,10 +274,10 @@ $('save').addEventListener('click', async () => {
 
   incoming = null
   $('save').hidden = true
-  $('receive-back').textContent = 'Cancel'
+  $('receive-back').textContent = t('Cancel')
   setState('receive', 'waiting')
-  setStatus('receive', 'Connecting to the other person')
-  const progress = progressReporter('receive', offer.TransferBytes, 'Receiving', offer.Name)
+  setStatus('receive', t('Connecting to the other person'))
+  const progress = progressReporter('receive', offer.TransferBytes, 'Receiving {name}', offer.Name)
 
   async function* tracked() {
     let received = 0
@@ -285,7 +291,7 @@ $('save').addEventListener('click', async () => {
   try {
     await saveChunks(target, offer.Name, tracked())
     progress.stop()
-    end('receive', 'done', 'Received', offer.Name, formatSize(offer.TransferBytes))
+    end('receive', 'done', t('Received'), offer.Name, formatSize(offer.TransferBytes))
   } catch (error) {
     offer.reject().catch(() => {}) // only matters if saving failed before the transfer began
     progress.stop()
@@ -298,17 +304,18 @@ $('save').addEventListener('click', async () => {
 
 function setupCopy(id, getText) {
   const button = $(id)
-  const label = button.textContent
+  let label
   let timer
   button.addEventListener('click', async () => {
+    clearTimeout(timer)
+    label ??= button.textContent
     try {
       await navigator.clipboard.writeText(getText())
-      button.textContent = 'Copied'
+      button.textContent = t('Copied')
     } catch {
-      button.textContent = "Couldn't copy"
+      button.textContent = t("Couldn't copy")
     }
-    clearTimeout(timer)
-    timer = setTimeout(() => { button.textContent = label }, 2000)
+    timer = setTimeout(() => { button.textContent = label; label = null }, 2000)
   })
 }
 
@@ -318,6 +325,13 @@ setupCopy('copy-message', () => $('message').textContent)
 $('send-back').addEventListener('click', goHome)
 $('receive-back').addEventListener('click', goHome)
 addEventListener('beforeunload', event => { if (cancel) event.preventDefault() })
+
+function showLinkNote() {
+  const { mailbox, relay } = currentServers()
+  const hosts = [...new Set([mailbox, relay].map(url => new URL(url).host))].join(', ')
+  $('link-note').textContent = t("This link uses the sender's own servers: {hosts}. Continue only if you trust the sender.", { hosts })
+  $('link-note').hidden = false
+}
 
 // Handles a shared link, opened or pasted. It starts receiving by itself, except
 // when it names custom servers: a stranger's link must not make this browser
@@ -333,13 +347,8 @@ function openLink(link) {
   setPanel('receive')
   window.scrollTo({ top: 0, behavior: 'instant' })
   $('code-input').value = parsed
-  $('code-error').textContent = servers === 'invalid' ? "This link's servers can't be used here. Ask the sender which servers they use." : ''
-  if (servers === 'custom') {
-    const { mailbox, relay } = currentServers()
-    const hosts = [...new Set([mailbox, relay].map(url => new URL(url).host))].join(' and ')
-    $('link-note').textContent = `This link uses the sender's own servers: ${hosts}. Continue only if you trust the sender.`
-    $('link-note').hidden = false
-  }
+  $('code-error').textContent = servers === 'invalid' ? t("This link's servers can't be used here. Ask the sender which servers they use.") : ''
+  if (servers === 'custom') showLinkNote()
   $('receive-form').querySelector('button').focus({ preventScroll: true })
   if (servers === 'known') whenVisible(() => $('receive-form').requestSubmit())
   return true
@@ -362,5 +371,14 @@ function readLink() {
 }
 addEventListener('hashchange', readLink)
 
+setupCompletion($('code-input'), $('code-words'), () => WORDS[language()])
 setupServers()
+// The switch is only there between transfers, so transfer texts need no update.
+setupLanguage(() => {
+  const noted = !$('link-note').hidden
+  setFromLink(document.body.classList.contains('from-link'))
+  if (noted) showLinkNote()
+  $('code-error').textContent = ''
+  refreshServers()
+})
 readLink()
