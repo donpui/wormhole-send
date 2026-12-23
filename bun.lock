@@ -3,21 +3,21 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "wormhole-pass",
+      "name": "wormhole-send",
       "dependencies": {
         "@noble/hashes": "^2.5.1",
         "tweetnacl": "^1.0.3",
         "web-spake2-js": "github:donpui/web-spake2-js#6fb7672e45bcfbd9c1815ab1253c12dba6caf51a",
       },
       "devDependencies": {
-        "@fontsource-variable/gabarito": "^5.3.1",
+        "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
         "vite": "^8.4.5",
         "ws": "^8.23.4",
       },
     },
   },
   "packages": {
-    "@fontsource-variable/gabarito": ["@fontsource-variable/gabarito@5.3.1", "", {}, "sha512-jQLTDOGzJ/45XxKIVjtjzznNn9Q2f5X8LAYkFTrjP0jPd9BYL6RAxTkbLUCQ6r5S0z0Ebmvjqw9654qzN96EHQ=="],
+    "@fontsource-variable/atkinson-hyperlegible-next": ["@fontsource-variable/atkinson-hyperlegible-next@5.3.1", "", {}, "sha512-5WrRLGrLfPmNgLWayN2e5PF7VUk6UE9D1FhQ0QVWZJ4vvCyet5+4n0egqBYTtituEr6JGl/L3DUk2Rd11sl3uA=="],
 
     "@noble/hashes": ["@noble/hashes@2.5.1", "", {}, "sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g=="],
 

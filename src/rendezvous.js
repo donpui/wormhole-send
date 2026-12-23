@@ -71,7 +71,7 @@ export class RendezvousClient {
       type: 'bind',
       appid: this.appID,
       side: this.sideID,
-      client_version: ['wormhole-pass', '0.1.0']
+      client_version: ['wormhole-send', '0.1.0']
     })
 
     return welcome.welcome || {}

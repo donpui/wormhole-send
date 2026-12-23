@@ -1,6 +1,6 @@
 import { Client, TransferType, receive, sendFile, sendText } from '../src/index.js'
 import { chooseTarget, saveChunks } from './save.js'
-import { currentServers, setupServers } from './servers.js'
+import { currentServers, forgetServersFromLink, serversForLink, setupServers, useServersFromLink } from './servers.js'
 
 const $ = id => document.getElementById(id)
 const CODE = /^\d+(-[\p{L}\p{N}]+)+$/u
@@ -36,28 +36,63 @@ function explain(error) {
   return `Something went wrong: ${message.replace(/^TransferError: /, '')}`
 }
 
+// The browser's own bar and the header take the colour of the panel on screen.
+function setPanel(panel) {
+  document.body.dataset.panel = panel
+  tintBrowser()
+}
+
+function tintBrowser() {
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).backgroundColor
+}
+
+// Someone who opened a shared link is here to receive, so Receive comes first.
+function setFromLink(fromLink) {
+  document.body.classList.toggle('from-link', fromLink)
+  $('link-note').hidden = true
+  $('receive-title').textContent = fromLink ? 'Someone wants to send you something private' : 'Receive'
+}
+
 function show(view) {
+  if (view === 'send' || view === 'receive') setFromLink(false)
   document.body.dataset.view = view
+  const first = document.body.classList.contains('from-link') ? 'receive' : 'send'
+  setPanel(view === 'home' ? first : view)
   if (view !== 'home') $(`${view}-title`).focus({ preventScroll: true })
-  window.scrollTo(0, 0)
+  window.scrollTo({ top: 0, behavior: 'instant' })
 }
 
-function setSlip(stage, title, detail) {
-  stage.querySelector('strong').textContent = title
-  stage.querySelector('span').textContent = detail
+// Each part of a status gets its own size: what happened, to what, and details.
+function setStatus(view, ...parts) {
+  $(`${view}-status`).replaceChildren(...parts.filter(Boolean).flatMap((part, i) => {
+    const span = document.createElement('span')
+    span.textContent = part
+    return i ? [' ', span] : [span]
+  }))
 }
 
-// Moves the slip and updates the status at most once per frame.
-function progressReporter(stage, status, total, verb) {
+// waiting, offer, moving, done or failed; CSS does the rest.
+function setState(view, state) {
+  document.body.dataset.state = state
+  $(`${view}-stage`).style.setProperty('--progress', 0)
+  tintBrowser()
+}
+
+// Fills the screen with the lining, at most once per frame.
+function progressReporter(view, total, verb, name) {
   let done = 0
   let frame = 0
+  const percent = $(`${view}-percent`)
   const draw = () => {
     frame = 0
     const ratio = total ? done / total : 1
-    stage.style.setProperty('--progress', ratio)
-    status.textContent = ratio < 1
-      ? `${verb} ${Math.floor(ratio * 100)}% of ${formatSize(total)}`
-      : 'Finishing'
+    if (document.body.dataset.state !== 'moving') {
+      setState(view, 'moving')
+      setStatus(view, `${verb} ${name}`, total && formatSize(total))
+    }
+    $(`${view}-stage`).style.setProperty('--progress', ratio)
+    percent.textContent = `${Math.floor(ratio * 100)}%`
+    percent.setAttribute('aria-valuenow', Math.floor(ratio * 100))
   }
   return {
     update(value) {
@@ -71,21 +106,24 @@ function progressReporter(stage, status, total, verb) {
 function begin(view) {
   cancel = new AbortController()
   incoming = null
-  const stage = $(`${view}-stage`)
-  stage.hidden = false
-  stage.classList.remove('peek')
-  stage.style.setProperty('--progress', 0)
   for (const id of ['share', 'message', 'save', 'copy-message']) $(id).hidden = true
   $(`${view}-back`).textContent = 'Cancel'
+  setState(view, 'waiting')
   show(view)
-  return { stage, status: $(`${view}-status`), signal: cancel.signal }
+  return cancel.signal
 }
 
-function finish(view, message) {
+function end(view, state, ...status) {
   cancel = null
   incoming = null
-  $(`${view}-status`).textContent = message
+  setState(view, state)
+  setStatus(view, ...status)
   $(`${view}-back`).textContent = view === 'send' ? 'Send something else' : 'Receive something else'
+}
+
+function fail(view, message) {
+  const [, what, advice] = /^(.+?\.)(?: (.+))?$/s.exec(message) || [null, message]
+  end(view, 'failed', what, advice)
 }
 
 function goHome() {
@@ -93,16 +131,17 @@ function goHome() {
   incoming?.reject().catch(() => {})
   cancel = null
   incoming = null
+  history.replaceState(null, '', location.pathname + location.search)
+  forgetServersFromLink()
   show('home')
 }
 
 // ---- Send
 
-async function send(title, detail, total, start) {
-  const { stage, status, signal } = begin('send')
-  setSlip(stage, title, detail)
-  status.textContent = 'Getting a code'
-  const progress = progressReporter(stage, status, total, 'Sending')
+async function send(name, size, total, start) {
+  const signal = begin('send')
+  setStatus('send', 'Getting a code')
+  const progress = progressReporter('send', total, 'Sending', name)
 
   const { result } = await start(makeClient(), {
     signal,
@@ -110,7 +149,7 @@ async function send(title, detail, total, start) {
       if (signal.aborted) return
       $('code').textContent = code
       $('share').hidden = false
-      status.textContent = 'Waiting for the other person'
+      setStatus('send', 'Waiting for the other person', [name, size].filter(Boolean).join(', '))
     },
     progressFunc(sent) {
       if (signal.aborted) return
@@ -122,13 +161,9 @@ async function send(title, detail, total, start) {
   progress.stop()
   if (signal.aborted) return
   $('share').hidden = true
-  if (result.OK) {
-    stage.style.setProperty('--progress', 1)
-    finish('send', `Sent ${title}`)
-  } else {
-    stage.style.setProperty('--progress', 0)
-    finish('send', explain(result.Error))
-  }
+  if (result.OK) end('send', 'done', 'Sent', name, size)
+  else fail('send', explain(result.Error))
+  return result.OK
 }
 
 function sendChosenFile(file) {
@@ -141,11 +176,11 @@ $('file').addEventListener('change', event => {
   if (file) sendChosenFile(file)
 })
 
-$('text-form').addEventListener('submit', event => {
+$('text-form').addEventListener('submit', async event => {
   event.preventDefault()
   const text = $('text').value
-  $('text').value = ''
-  send('your message', '', 0, (client, options) => sendText(client, text, options))
+  const sent = await send('your message', '', 0, (client, options) => sendText(client, text, options))
+  if (sent) $('text').value = '' // kept after a failure, so it can be sent again
 })
 
 const atHome = () => document.body.dataset.view === 'home'
@@ -167,8 +202,7 @@ addEventListener('drop', event => {
   const items = [...event.dataTransfer.items].filter(item => item.kind === 'file')
   if (items.length !== 1 || items[0].webkitGetAsEntry?.()?.isDirectory) {
     begin('send')
-    $('send-stage').hidden = true
-    finish('send', 'Drop one file at a time. To send a folder or several files, zip them first.')
+    fail('send', 'Drop one file at a time. To send a folder or several files, zip them first.')
     return
   }
   sendChosenFile(event.dataTransfer.files[0])
@@ -176,10 +210,9 @@ addEventListener('drop', event => {
 
 // ---- Receive
 
-// Accepts a typed code, one with spaces, or a whole pasted link.
+// Accepts a typed code, also one with spaces instead of dashes.
 function parseCode(input) {
   let text = input.trim()
-  if (text.includes('#')) text = text.slice(text.indexOf('#') + 1)
   try { text = decodeURIComponent(text) } catch {}
   text = text.toLowerCase().replace(/[\s-]+/g, '-')
   return CODE.test(text) ? text : null
@@ -187,40 +220,44 @@ function parseCode(input) {
 
 $('receive-form').addEventListener('submit', async event => {
   event.preventDefault()
+  if (cancel) return
+  if ($('code-input').value.includes('#') && openLink($('code-input').value)) return
   const code = parseCode($('code-input').value)
+  $('code-input').setAttribute('aria-invalid', !code)
   $('code-error').textContent = code ? '' : 'Codes start with a number, like 7-guitar-revenge.'
   if (!code) return $('code-input').focus()
   $('code-input').value = ''
 
-  const { stage, status, signal } = begin('receive')
-  setSlip(stage, '', '')
-  status.textContent = 'Connecting to the other person'
+  const signal = begin('receive')
+  setStatus('receive', 'Connecting to the other person')
   try {
     const offer = await receive(makeClient(), code, { signal })
     if (signal.aborted) return
     if (offer.Type === TransferType.TransferText) {
-      stage.hidden = true
       $('message').textContent = offer.textData
       $('message').hidden = false
       $('copy-message').hidden = false
-      finish('receive', 'You got a message')
+      end('receive', 'message', 'You got a message')
       return
     }
     incoming = offer
-    setSlip(stage, offer.Name, formatSize(offer.TransferBytes))
-    stage.classList.add('peek')
-    status.textContent = `${offer.Name}, ${formatSize(offer.TransferBytes)}`
+    setState('receive', 'offer')
+    setStatus('receive', 'Someone wants to send you', offer.Name, formatSize(offer.TransferBytes))
     $('save').hidden = false
     $('receive-back').textContent = 'Decline'
   } catch (error) {
-    if (!signal.aborted) finish('receive', explain(error))
+    if (!signal.aborted) fail('receive', explain(error))
   }
+})
+
+// A pasted link starts too. Typing arrives one character at a time and does not.
+$('code-input').addEventListener('input', event => {
+  if (event.data?.length !== 1 && event.target.value.includes('#')) openLink(event.target.value)
 })
 
 $('save').addEventListener('click', async () => {
   const offer = incoming
   const { signal } = cancel
-  const stage = $('receive-stage')
   let target
   try {
     target = await chooseTarget(offer.Name)
@@ -232,9 +269,9 @@ $('save').addEventListener('click', async () => {
   incoming = null
   $('save').hidden = true
   $('receive-back').textContent = 'Cancel'
-  $('receive-status').textContent = 'Connecting to the other person'
-  stage.classList.remove('peek')
-  const progress = progressReporter(stage, $('receive-status'), offer.TransferBytes, 'Receiving')
+  setState('receive', 'waiting')
+  setStatus('receive', 'Connecting to the other person')
+  const progress = progressReporter('receive', offer.TransferBytes, 'Receiving', offer.Name)
 
   async function* tracked() {
     let received = 0
@@ -248,18 +285,16 @@ $('save').addEventListener('click', async () => {
   try {
     await saveChunks(target, offer.Name, tracked())
     progress.stop()
-    stage.style.setProperty('--progress', 1)
-    finish('receive', `Received ${offer.Name}`)
+    end('receive', 'done', 'Received', offer.Name, formatSize(offer.TransferBytes))
   } catch (error) {
     offer.reject().catch(() => {}) // only matters if saving failed before the transfer began
     progress.stop()
     if (signal.aborted) return
-    stage.style.setProperty('--progress', 0)
-    finish('receive', explain(error))
+    fail('receive', explain(error))
   }
 })
 
-// ---- Buttons shared by both rooms
+// ---- Buttons shared by both sides
 
 function setupCopy(id, getText) {
   const button = $(id)
@@ -278,21 +313,52 @@ function setupCopy(id, getText) {
 }
 
 setupCopy('copy-code', () => $('code').textContent)
-setupCopy('copy-link', () => `${location.origin}${location.pathname}#${encodeURIComponent($('code').textContent)}`)
+setupCopy('copy-link', () => `${location.origin}${location.pathname}#${encodeURIComponent($('code').textContent)}&${serversForLink()}`)
 setupCopy('copy-message', () => $('message').textContent)
 $('send-back').addEventListener('click', goHome)
 $('receive-back').addEventListener('click', goHome)
 addEventListener('beforeunload', event => { if (cancel) event.preventDefault() })
 
-// A shared link fills in the code but waits for a click, because opening the
-// link (or previewing it) must not use the code up.
+// Handles a shared link, opened or pasted. It starts receiving by itself, except
+// when it names custom servers: a stranger's link must not make this browser
+// connect to an address of their choice without a click.
+function openLink(link) {
+  const [code, ...rest] = link.slice(link.indexOf('#') + 1).split('&')
+  const parsed = parseCode(code)
+  if (!parsed) return false
+  if (!atHome()) show('home')
+  forgetServersFromLink()
+  const servers = useServersFromLink(new URLSearchParams(rest.join('&')))
+  setFromLink(true)
+  setPanel('receive')
+  window.scrollTo({ top: 0, behavior: 'instant' })
+  $('code-input').value = parsed
+  $('code-error').textContent = servers === 'invalid' ? "This link's servers can't be used here. Ask the sender which servers they use." : ''
+  if (servers === 'custom') {
+    const { mailbox, relay } = currentServers()
+    const hosts = [...new Set([mailbox, relay].map(url => new URL(url).host))].join(' and ')
+    $('link-note').textContent = `This link uses the sender's own servers: ${hosts}. Continue only if you trust the sender.`
+    $('link-note').hidden = false
+  }
+  $('receive-form').querySelector('button').focus({ preventScroll: true })
+  if (servers === 'known') whenVisible(() => $('receive-form').requestSubmit())
+  return true
+}
+
+// A tab opened in the background must not use the code up before anyone looks.
+function whenVisible(action) {
+  if (document.visibilityState === 'visible') return action()
+  document.addEventListener('visibilitychange', () => whenVisible(action), { once: true })
+}
+
 function readLink() {
-  const code = location.hash.length > 1 && parseCode(location.hash)
-  if (!code || !atHome()) return
-  history.replaceState(null, '', location.pathname + location.search)
-  $('code-input').value = code
-  $('receive-form').querySelector('button').focus()
-  $('receive').scrollIntoView()
+  if (cancel || !['home', 'privacy'].includes(document.body.dataset.view)) return
+  if (location.hash === '#privacy') return show('privacy')
+  if (!atHome()) show('home')
+  const { hash } = location
+  if (hash.length < 2) return
+  history.replaceState(null, '', location.pathname + location.search) // a reload must not reuse the code
+  openLink(hash)
 }
 addEventListener('hashchange', readLink)
 

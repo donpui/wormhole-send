@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T18:32:55.466826+00:00",
+  "title": "Design System: Wormhole Send",
+  "extensions": {
+    "colorMeta": {
+      "blue": {
+        "role": "primary",
+        "displayName": "Send blue",
+        "canonical": "#1d49c7"
+      },
+      "green": {
+        "role": "secondary",
+        "displayName": "Receive green",
+        "canonical": "#0f7050"
+      },
+      "red": {
+        "role": "tertiary",
+        "displayName": "Failed red",
+        "canonical": "#c42318"
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Sheet",
+        "canonical": "#ffffff"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Code",
+        "purpose": "The transfer code and the percentage."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "lining-advance",
+        "value": "clip-path .25s linear",
+        "purpose": "Transfer progress."
+      },
+      {
+        "name": "bar",
+        "value": "background-color .25s",
+        "purpose": "The bar takes the colour of the panel on screen."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack",
+        "value": "46rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action of a step.",
+      "html": "<button class=\"ds-primary\">Choose a file</button>",
+      "css": ".ds-primary{min-height:3.25rem;padding:0 1.375rem;font:700 1.0625rem 'Atkinson Hyperlegible Next Variable',system-ui,sans-serif;border:2px solid #fff;border-radius:4px;color:#1d49c7;background:#fff}.ds-primary:hover{text-decoration:underline}"
+    },
+    {
+      "name": "Quiet button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Alternatives, on a coloured panel.",
+      "html": "<button class=\"ds-quiet\">Decline</button>",
+      "css": ".ds-quiet{min-height:3.25rem;padding:0 1.375rem;font:700 1.0625rem 'Atkinson Hyperlegible Next Variable',system-ui,sans-serif;border:2px solid #fff;border-radius:4px;color:#fff;background:#0f7050}.ds-quiet:hover{text-decoration:underline}"
+    }
+  ],
+  "narrative": {
+    "northStar": "One thing owns the screen",
+    "overview": "A full-screen feed with one solid colour per side. The security envelope's lining shows what the servers see.",
+    "keyCharacteristics": [
+      "Full-screen panels",
+      "One colour, one meaning",
+      "Flat, 4px corners"
+    ],
+    "rules": [
+      {
+        "name": "The Lining Rule",
+        "body": "The basketweave appears only where data is encrypted.",
+        "section": "colors"
+      },
+      {
+        "name": "The Side Rule",
+        "body": "Blue sends, green receives, red has failed.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Repeat in words what colour says."
+    ],
+    "donts": [
+      "Don't add locks, shields, or illustrations."
+    ]
+  }
+}

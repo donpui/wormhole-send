@@ -1,10 +1,10 @@
 {
-  "name": "wormhole-pass",
+  "name": "wormhole-send",
   "version": "1.0.0",
-  "description": "Wormhole Pass - web app securely and privatly transfer secrets",
+  "description": "Wormhole Send - send files and messages privately from a web page",
   "main": "src/index.js",
   "bin": {
-    "wormhole-pass": "src/cli.js"
+    "wormhole-send": "src/cli.js"
   },
   "scripts": {
     "dev": "bun --bun vite",
@@ -25,7 +25,7 @@
     "web-spake2-js": "github:donpui/web-spake2-js#6fb7672e45bcfbd9c1815ab1253c12dba6caf51a"
   },
   "devDependencies": {
-    "@fontsource-variable/gabarito": "^5.3.1",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
     "vite": "^8.4.5",
     "ws": "^8.23.4"
   },

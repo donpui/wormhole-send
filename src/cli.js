@@ -8,9 +8,9 @@ import { Client, receive, sendFile, sendText, TransferType } from './index.js'
 
 function usage() {
   return `Usage:
-  wormhole-pass send-text [--code CODE] [--relay URL] [--appid ID] [--debug] [MESSAGE]
-  wormhole-pass send-file [--code CODE] --transit-relay URL [options] PATH
-  wormhole-pass receive CODE [--transit-relay URL] [--output PATH] [--accept-file] [options]
+  wormhole-send send-text [--code CODE] [--relay URL] [--appid ID] [--debug] [MESSAGE]
+  wormhole-send send-file [--code CODE] --transit-relay URL [options] PATH
+  wormhole-send receive CODE [--transit-relay URL] [--output PATH] [--accept-file] [options]
 
 Options:
   --relay URL                    mailbox server WebSocket URL
@@ -178,6 +178,6 @@ async function run() {
 }
 
 run().catch(error => {
-  process.stderr.write(`wormhole-pass: ${error?.message || error}\n`)
+  process.stderr.write(`wormhole-send: ${error?.message || error}\n`)
   process.exitCode = 1
 })

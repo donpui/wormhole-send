@@ -1,4 +1,4 @@
-# Wormhole Pass
+# Wormhole Send
 
 Send a file or a message to someone else, encrypted end to end, from a single
 web page. It speaks the Magic Wormhole v1 protocol, so it also works with the
@@ -13,9 +13,15 @@ bun run dev      # development server
 bun run build    # static site in dist/
 ```
 
-The "Servers" button in the footer switches between Least Authority's public
-servers (the default), servers on this computer (`docker compose up -d`), and
-custom addresses. Both people must use the same servers.
+The "Servers" button at the top of the page switches between Least Authority's public
+servers (the default), Magic Wormhole's public mailbox, servers on this computer (`docker compose up -d`), and
+custom addresses. Both people must use the same servers;
+a copied link includes the choice. Opening a link starts receiving, except when
+it names custom servers.
+
+The Magic Wormhole option works with the Python `wormhole` command and its
+default settings. That project's file relay only speaks TCP, so files pass
+through Least Authority's relay, which both browsers and the command can reach.
 
 ### GitHub Pages
 
@@ -97,7 +103,7 @@ wormhole --relay-url ws://127.0.0.1:4000/v1 \
 ## Library
 
 ```js
-import { Client, receive, sendFile, TransferType } from 'wormhole-pass'
+import { Client, receive, sendFile, TransferType } from 'wormhole-send'
 
 const client = new Client({
   rendezvousURL: 'ws://127.0.0.1:4000/v1',
