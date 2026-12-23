@@ -27,7 +27,14 @@ export default defineConfig({
       { find: /^(buffer|crypto|util)$/, replacement: shim('empty') }
     ]
   },
-  build: { outDir: '../dist', emptyOutDir: true, target: 'es2022' },
+  build: {
+    outDir: '../dist',
+    emptyOutDir: true,
+    target: 'es2022',
+    // One script. web-spake2-js awaits its optional imports before anything runs,
+    // so as separate files they would leave the page dead until they arrive.
+    rolldownOptions: { output: { codeSplitting: false } }
+  },
   plugins: [{
     name: 'csp',
     apply: 'build', // the dev server injects inline styles
