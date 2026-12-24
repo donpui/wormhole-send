@@ -32,6 +32,10 @@ The Magic Wormhole option works with the Python `wormhole` command and its
 default settings. That project's file relay only speaks TCP, so files pass
 through Least Authority's relay, which both browsers and the command can reach.
 
+During a transfer the page keeps the screen on, so a phone doesn't lock itself
+and drop the connection. This needs HTTPS and a browser with the Screen Wake Lock
+API. It can't help when the user locks the phone or switches to another app.
+
 ### Deployment
 
 The app lives at <https://send.boringapp.lt>, on GitHub Pages.
