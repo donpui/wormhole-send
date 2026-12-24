@@ -23,11 +23,14 @@ function release() {
 
 export function keepAwake(on) {
   wanted = on
-  // Browsers release the lock whenever the page is hidden, and Safari may refuse
-  // one that doesn't follow a tap, as when a shared link starts by itself.
+  // Browsers release the lock whenever the page is hidden. On iPhones, in every
+  // browser, the first request must come within seconds of a tap, which fails when
+  // a shared link starts by itself. Any later tap will do; iPhones send no click
+  // for taps outside buttons, hence touchend.
   const listen = on ? 'addEventListener' : 'removeEventListener'
   document[listen]('visibilitychange', acquire)
   document[listen]('click', acquire, true)
+  document[listen]('touchend', acquire, true)
   if (on) acquire()
   else release()
 }
