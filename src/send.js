@@ -135,6 +135,8 @@ async function sendRecords(connection, file, progressFunc) {
   const hash = sha256.create()
   const total = BigInt(file.size)
   let sent = 0
+  // Counts what has left this device, not what still waits in the socket.
+  const report = () => progressFunc?.(BigInt(Math.max(0, sent - connection.socket.unsent)), total)
   // getReader() rather than for-await: Safari cannot iterate streams.
   const reader = file.stream().getReader()
   try {
@@ -146,12 +148,16 @@ async function sendRecords(connection, file, progressFunc) {
         hash.update(payload)
         await connection.writeRecord(payload)
         sent += payload.length
-        if (progressFunc) progressFunc(BigInt(sent), total)
+        report()
       }
     }
   } finally {
     reader.cancel().catch(() => {})
   }
   if (sent !== file.size) throw new Error('file size changed while sending')
+  while (connection.socket.unsent) {
+    await new Promise(resolve => setTimeout(resolve, 50))
+    report()
+  }
   return bytesToHex(hash.digest())
 }
