@@ -160,3 +160,21 @@ bun run test
 
 The tests run text and file transfers between two clients through in-process
 mailbox and relay servers, including rejected, corrupted, and truncated files.
+
+## Handshake and mailbox limits
+
+Prefer automatically generated codes. Custom codes require 1–40 decimal
+digits followed by one or more nonempty, hyphen-separated words made of
+letters or numbers. The nameplate is public. Choose fresh random words
+for every transfer.
+
+The optional Client callback `verifierOk(hex)` may be synchronous or async.
+Only an explicit `true` approves the transfer. The Client option
+`handshakeTimeout` defaults to 300000 milliseconds, starting when the mailbox
+is open and covering PAKE, version confirmation and the optional callback.
+File acceptance and transit happen after that deadline is cleared.
+
+The mailbox allows 128 incoming frames, with up to 4,194,304 UTF-16 code
+units per frame and 16,777,216 per session including echoes and controls.
+The unread queue and out-of-order buffer each allow 16 messages. Large text
+counts after JSON and hex encoding. Send larger content as a file.

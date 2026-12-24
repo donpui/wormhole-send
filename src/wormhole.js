@@ -21,6 +21,7 @@ export const WormholeCLIAppID = 'lothar.com/wormhole/text-or-file-xfer'
 export const DefaultRendezvousURL = 'ws://relay.magic-wormhole.io:4000/v1'
 
 const SECRETBOX_KEY_SIZE = 32
+const MAX_PENDING_PHASES = 16
 
 // Client class matching Go Client structure
 export class Client {
@@ -34,7 +35,14 @@ export class Client {
     this.passPhraseComponentLength = options.passPhraseComponentLength || 2
     // Word list for generated codes; undefined means English.
     this.words = options.words
-    this.verifierOk = options.verifierOk || null
+    this.verifierOk = options.verifierOk ?? null
+    if (this.verifierOk !== null && typeof this.verifierOk !== 'function') {
+      throw new TypeError('verifierOk must be a function')
+    }
+    this.handshakeTimeout = options.handshakeTimeout ?? 300_000
+    if (!Number.isInteger(this.handshakeTimeout) || this.handshakeTimeout < 1 || this.handshakeTimeout > 0x7fffffff) {
+      throw new RangeError('invalid handshake timeout in milliseconds')
+    }
   }
 
   _url() {
@@ -135,11 +143,10 @@ export async function notifyCancelled(protocol, signal) {
 }
 
 export function nameplateFromCode(code) {
-  const nameplate = code.split('-')[0]
-  if (!/^\d+$/.test(nameplate)) {
-    throw new Error('non-numeric nameplate')
+  if (typeof code !== 'string' || !/^\d{1,40}(-[\p{L}\p{N}]+)+$/u.test(code)) {
+    throw new Error('invalid wormhole code: expected a numeric nameplate and secret words')
   }
-  return nameplate
+  return code.split('-', 1)[0]
 }
 
 export function jsonHexMarshal(msg) {
@@ -158,80 +165,60 @@ export class ClientProtocol {
     this.appID = appID
     this.sharedKey = null
     this.phaseCounter = 0
-    this.ch = this._createMessageChannel()
-    this.pendingProtocolMessages = []
+    this.messages = rc.msgChan()[Symbol.asyncIterator]()
+    this.pendingProtocolMessages = new Map()
+    this.nextIncomingPhase = 0
     this.spake = null
   }
 
-  _createMessageChannel() {
-    const msgQueue = []
-    const waiters = []
-    let closed = false
-    const self = this // Capture this for async IIFE
-    
-    // Start listening for messages from rendezvous client
-    ;(async () => {
-      try {
-        // msgChan() returns an async iterable, not a function to call
-        if (!self.rc) {
-          throw new Error(`rc is null or undefined`)
-        }
-        if (typeof self.rc.msgChan !== 'function') {
-          throw new Error(`rc.msgChan is not a function. rc type: ${typeof self.rc}, msgChan type: ${typeof self.rc.msgChan}, rc keys: ${Object.keys(self.rc || {}).join(',')}`)
-        }
-        const msgIter = self.rc.msgChan()
-        
-        // Start consuming messages immediately - iterator will check queue first
-        for await (const msg of msgIter) {
-          if (closed) break
-          if (msg.type === 'message') {
-            if (waiters.length > 0) {
-              const waiter = waiters.shift()
-              waiter(msg)
-            } else {
-              msgQueue.push(msg)
-            }
-          } else if (msg.type === 'error') {
-            if (waiters.length > 0) {
-              waiters.shift()({ type: 'error', error: msg.error })
-            } else {
-              msgQueue.push({ type: 'error', error: msg.error })
-            }
-          } else if (msg.type === 'close') {
-            closed = true
-            // Wake up all waiters
-            while (waiters.length > 0) {
-              waiters.shift()({ type: 'close' })
-            }
-            break
-          }
-        }
-      } catch (err) {
-        closed = true
-        // Wake up all waiters with error
-        while (waiters.length > 0) {
-          waiters.shift()({ type: 'error', error: err.message })
+  async handshake(code, client, role, signal) {
+    const deadline = new AbortController()
+    const timer = setTimeout(() => {
+      const error = new Error('timeout waiting for the peer to complete the handshake')
+      deadline.abort(error)
+      this.rc.abort(error)
+    }, client.handshakeTimeout)
+    const stop = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal
+    try {
+      stop.throwIfAborted()
+      await this.writePake(code)
+      await this.readPake()
+      await this.writeVersion()
+      await this.readVersion()
+      stop.throwIfAborted()
+      if (client.verifierOk) {
+        const message = `${role} rejected verification check, abandoned transfer`
+        try {
+          const decision = client.verifierOk(bytesToHex(this.verifier()))
+          if (await abortable(Promise.resolve(decision), stop) !== true) throw new Error(message)
+        } catch (error) {
+          if (!stop.aborted) await this.writeAppData({ error: message }).catch(() => {})
+          throw error
         }
       }
-    })()
-
-    return {
-      async next() {
-        if (msgQueue.length > 0) {
-          const msg = msgQueue.shift()
-          return msg
-        }
-        return new Promise((resolve) => waiters.push(resolve))
-      },
-      close() {
-        closed = true
-      }
+      stop.throwIfAborted()
+    } finally {
+      clearTimeout(timer)
+      this.discardPake()
     }
+  }
+
+  discardPake() {
+    const state = this.spake
+    this.spake = null
+    if (!state) return
+    if (state.destroy) return state.destroy()
+    // Compatibility with pinned web-spake2-js 61a8faf. Its password bytes
+    // are owned by the instance because we always pass a string.
+    state.password.fill(0)
+    state.w = state.x = state.outboundMessage = undefined
+    state.finished = true
   }
 
   // Magic Wormhole deploys the legacy symmetric python-spake2 profile. It is
   // deliberately different from RFC 9382 SPAKE2 and SPAKE2+.
   async writePake(code) {
+    nameplateFromCode(code)
     this.spake = magicWormhole(code, this.appID)
     const pakeMsgBody = this.spake.start()
     const pm = {
@@ -243,31 +230,19 @@ export class ClientProtocol {
 
   // Read PAKE message and complete handshake
   async readPake() {
-    const gotMsg = await this._nextProtocolMessage(message => message.phase === 'pake')
-    
-    if (gotMsg.type === 'error') {
-      throw new Error(gotMsg.error)
+    if (!this.spake) throw new Error('SPAKE2 not initialized - must call writePake first')
+    try {
+      const gotMsg = await this._nextProtocolMessage('pake')
+      if (gotMsg.body.length > 4096) throw new Error('PAKE message too large')
+      const pake = jsonHexUnmarshal(gotMsg.body)
+      if (typeof pake?.pake_v1 !== 'string' || pake.pake_v1.length !== 66) {
+        throw new Error('invalid PAKE message')
+      }
+      this.sharedKey = this.spake.finish(hexToBytes(pake.pake_v1))
+      return this.sharedKey
+    } finally {
+      this.discardPake()
     }
-    
-    if (gotMsg.phase !== 'pake') {
-      throw new Error(`got unexpected phase while waiting for pake: ${gotMsg.phase}`)
-    }
-
-    const pake = jsonHexUnmarshal(gotMsg.body)
-
-    if (!pake.pake_v1) {
-      throw new Error('PAKE message missing pake_v1 field')
-    }
-
-    const otherSidesMsg = hexToBytes(pake.pake_v1)
-
-    if (!this.spake) {
-      throw new Error('SPAKE2 not initialized - must call writePake first')
-    }
-
-    this.sharedKey = this.spake.finish(otherSidesMsg)
-
-    return this.sharedKey
   }
 
   verifier() {
@@ -294,16 +269,7 @@ export class ClientProtocol {
   }
 
   async readVersion() {
-    const gotMsg = await this._nextProtocolMessage(message => message.phase === 'version')
-    
-    if (gotMsg.type === 'error') {
-      throw new Error(gotMsg.error)
-    }
-    
-    if (gotMsg.phase !== 'version') {
-      throw new Error(`got unexpected phase while waiting for version: ${gotMsg.phase}`)
-    }
-
+    const gotMsg = await this._nextProtocolMessage('version')
     return openAndUnmarshal(gotMsg, this.sharedKey)
   }
 
@@ -321,55 +287,34 @@ export class ClientProtocol {
     )
   }
 
-  async openAndUnmarshal(phase, v) {
-    const gotMsg = await this.ch.next()
-    
-    if (gotMsg.type === 'error') {
-      throw new Error(gotMsg.error)
-    }
-    
-    if (gotMsg.phase !== phase) {
-      throw new Error(`got unexpected phase while waiting for ${phase}: ${gotMsg.phase}`)
-    }
-
-    return openAndUnmarshal(gotMsg, this.sharedKey)
-  }
-
-  async readPlaintext(phase, v) {
-    const gotMsg = await this.ch.next()
-    
-    if (gotMsg.type === 'error') {
-      throw new Error(gotMsg.error)
-    }
-    
-    if (gotMsg.phase !== phase) {
-      throw new Error(`got unexpected phase while waiting for ${phase}: ${gotMsg.phase}`)
-    }
-
-    const result = jsonHexUnmarshal(gotMsg.body)
-    Object.assign(v, result)
-    return v
-  }
-
   async collect(...msgTypes) {
     return new MessageCollector(
       this.sharedKey,
-      () => this._nextProtocolMessage(message => /^\d+$/.test(message.phase)),
-      () => this.ch.close(),
+      () => this._nextProtocolMessage(String(this.nextIncomingPhase++)),
+      () => this.pendingProtocolMessages.clear(),
       msgTypes
     )
   }
 
-  async _nextProtocolMessage(predicate) {
-    const pendingIndex = this.pendingProtocolMessages.findIndex(message =>
-      message.type === 'error' || message.type === 'close' || predicate(message)
-    )
-    if (pendingIndex !== -1) return this.pendingProtocolMessages.splice(pendingIndex, 1)[0]
-
+  // Pull directly from the bounded mailbox. A relay may reorder or repeat
+  // messages. Deliver numeric phases once in sequence, starting at zero.
+  async _nextProtocolMessage(phase) {
+    if (this.pendingProtocolMessages.has(phase)) {
+      const message = this.pendingProtocolMessages.get(phase)
+      this.pendingProtocolMessages.delete(phase)
+      return message
+    }
     while (true) {
-      const message = await this.ch.next()
-      if (message.type === 'error' || message.type === 'close' || predicate(message)) return message
-      this.pendingProtocolMessages.push(message)
+      const { value: message, done } = await this.messages.next()
+      if (done || message.type === 'close') throw new Error('mailbox connection closed')
+      if (message.type === 'error') throw new Error(message.error)
+      if (message.phase === phase) return message
+      const earlyVersion = message.phase === 'version' && phase === 'pake'
+      const futureData = /^(0|[1-9]\d*)$/.test(message.phase) && Number(message.phase) >= this.nextIncomingPhase
+      if (!earlyVersion && !futureData) continue
+      if (this.pendingProtocolMessages.has(message.phase)) continue
+      if (this.pendingProtocolMessages.size >= MAX_PENDING_PHASES) throw new Error('pending phase limit exceeded')
+      this.pendingProtocolMessages.set(message.phase, message)
     }
   }
 }
