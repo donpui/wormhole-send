@@ -211,10 +211,15 @@ function sendChosenFile(file) {
   return send(file.name, formatSize(file.size), file.size, (client, options) => sendFile(client, file, options))
 }
 
+// Choosing a file can take longer than iPhones allow between a tap and asking to
+// keep the screen on, so ask before the picker opens.
+$('file').addEventListener('click', () => keepAwake(true))
+$('file').addEventListener('cancel', () => keepAwake(false))
 $('file').addEventListener('change', event => {
   const [file] = event.target.files
   event.target.value = ''
   if (file) sendChosenFile(file)
+  else keepAwake(false)
 })
 
 $('text-form').addEventListener('submit', async event => {

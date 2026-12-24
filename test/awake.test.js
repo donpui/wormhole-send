@@ -53,7 +53,7 @@ test('the screen stays on during a transfer and only then', async () => {
     await settle()
     assert.equal(held(), 0)
     refuse = false
-    page.dispatchEvent(new Event('click'))
+    page.dispatchEvent(new Event('touchend'))
     await settle()
     assert.equal(held(), 1)
     keepAwake(false)
