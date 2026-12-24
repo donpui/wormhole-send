@@ -31,36 +31,21 @@ async function sendWith(client, options, transfer) {
   let protocol
 
   const run = async () => {
+    code = options.code
+    if (code !== undefined) nameplateFromCode(code)
     await rc.connect()
-
-    if (options.code) {
-      code = options.code
-      const mailbox = await rc.attachMailbox(nameplateFromCode(code))
-      await rc.openMailbox(mailbox)
-    } else {
+    if (code === undefined) {
       const nameplate = await rc.createMailbox()
+      if (!/^\d{1,40}$/.test(nameplate)) throw new Error('invalid allocated nameplate')
       code = `${nameplate}-${chooseWords(client._wordCount(), client.words)}`
-      const mailbox = await rc.attachMailbox(nameplate)
-      await rc.openMailbox(mailbox)
     }
+    const mailbox = await rc.attachMailbox(nameplateFromCode(code))
+    await rc.openMailbox(mailbox)
 
     if (options.onCode) options.onCode(code)
 
     protocol = new ClientProtocol(rc, sideID, appID, client.createPeerConnection)
-    await protocol.writePake(code)
-    await protocol.readPake()
-    await protocol.writeVersion()
-    await protocol.readVersion()
-
-    if (client.verifierOk) {
-      const verifier = bytesToHex(protocol.verifier())
-      if (!client.verifierOk(verifier)) {
-        const message = 'sender rejected verification check, abandoned transfer'
-        await protocol.writeAppData({ error: message })
-        throw new Error(message)
-      }
-    }
-
+    await protocol.handshake(code, client, 'sender', options.signal)
     await transfer(protocol, appID)
   }
 
@@ -69,6 +54,7 @@ async function sendWith(client, options, transfer) {
     result.OK = true
     mood = 'happy'
   } catch (error) {
+    protocol?.discardPake()
     result.Error = error
     mood = error === errDecryptFailed ? 'scary' : 'errory'
     await notifyCancelled(protocol, options.signal)

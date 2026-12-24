@@ -1,6 +1,12 @@
 import { randHex } from './crypto.js'
 
 const DEFAULT_TIMEOUT = 30_000
+// The mailbox carries JSON and hex-encoded text. File bytes use transit.
+// Count UTF-16 code units before parsing, including duplicate frames and echoes.
+const MAX_FRAME_LENGTH = 4 * 1024 * 1024
+const MAX_SESSION_LENGTH = 16 * 1024 * 1024
+const MAX_FRAMES = 128
+const MAX_QUEUED_MESSAGES = 16
 
 function messageID() {
   return randHex(8)
@@ -22,7 +28,9 @@ export class RendezvousClient {
     this.nameplate = null
     this.closed = false
 
-    this.controlQueue = []
+    this.failure = null
+    this.remainingFrames = MAX_FRAMES
+    this.remainingLength = MAX_SESSION_LENGTH
     this.controlWaiters = []
     this.mailboxQueue = []
     this.mailboxWaiters = []
@@ -35,16 +43,10 @@ export class RendezvousClient {
 
     // Native WebSocket: available in browsers and in Node 22+.
     this.ws = new WebSocket(this.url)
-    this.ws.addEventListener('message', ({ data }) => {
-      try {
-        this._deliver(JSON.parse(data))
-      } catch (error) {
-        this._fail(new Error(`invalid mailbox message: ${error.message}`))
-      }
-    })
-    this.ws.addEventListener('error', event => this._fail(this._connectionError(event)))
+    this.ws.addEventListener('message', ({ data }) => this._onMessage(data))
+    this.ws.addEventListener('error', event => this.abort(this._connectionError(event)))
     this.ws.addEventListener('close', () => {
-      if (!this.closed) this._fail(new Error('rendezvous connection closed'))
+      if (!this.closed) this.abort(new Error('rendezvous connection closed'))
     })
 
     const welcomePromise = this._waitForControl(
@@ -57,6 +59,10 @@ export class RendezvousClient {
       this.ws.addEventListener('open', () => {
         clearTimeout(timer)
         resolve()
+      }, { once: true })
+      this.ws.addEventListener('close', () => {
+        clearTimeout(timer)
+        reject(this.failure || new Error('rendezvous connection closed'))
       }, { once: true })
       this.ws.addEventListener('error', event => {
         clearTimeout(timer)
@@ -115,7 +121,7 @@ export class RendezvousClient {
     const self = this
     return {
       async *[Symbol.asyncIterator]() {
-        while (!self.closed) {
+        while (true) {
           const message = await self._nextMailboxMessage()
           if (message.type === 'close') return
           if (message.type === 'error') throw message.error
@@ -135,8 +141,26 @@ export class RendezvousClient {
       }
     } finally {
       this.closed = true
+      this.mailboxQueue.length = 0
+      this.seenMailboxMessages.clear()
       this._wakeMailboxWaiters({ type: 'close' })
       if (this.ws) this.ws.close()
+    }
+  }
+
+  _onMessage(data) {
+    if (this.closed) return
+    if (typeof data !== 'string' || data.length > MAX_FRAME_LENGTH ||
+        data.length > this.remainingLength || this.remainingFrames === 0) {
+      this.abort(new Error('mailbox message limit exceeded'))
+      return
+    }
+    this.remainingFrames--
+    this.remainingLength -= data.length
+    try {
+      this._deliver(JSON.parse(data))
+    } catch {
+      this.abort(new Error('invalid mailbox message'))
     }
   }
 
@@ -144,6 +168,10 @@ export class RendezvousClient {
     if (this.debug) console.error(`[mailbox] <- ${JSON.stringify(message)}`)
     if (message.type === 'message') {
       if (message.side === this.sideID) return
+      if (typeof message.side !== 'string' || typeof message.phase !== 'string' ||
+          typeof message.body !== 'string' || (message.id != null && typeof message.id !== 'string')) {
+        throw new Error('invalid mailbox envelope')
+      }
 
       const duplicateKey = message.id
         ? `${message.side}:${message.id}`
@@ -156,7 +184,8 @@ export class RendezvousClient {
       }
 
       if (this.mailboxWaiters.length) this.mailboxWaiters.shift()(message)
-      else this.mailboxQueue.push(message)
+      else if (this.mailboxQueue.length < MAX_QUEUED_MESSAGES) this.mailboxQueue.push(message)
+      else this.abort(new Error('mailbox queue limit exceeded'))
       return
     }
 
@@ -165,12 +194,15 @@ export class RendezvousClient {
       const [waiter] = this.controlWaiters.splice(waiterIndex, 1)
       clearTimeout(waiter.timer)
       waiter.resolve(message)
-    } else {
-      this.controlQueue.push(message)
     }
+    // Waiters are registered before sending commands. Unsolicited controls
+    // must never satisfy a later request.
   }
 
   async _command(command, responseType = null) {
+    if (this.closed || this.ws?.readyState !== WebSocket.OPEN) {
+      throw this.failure || new Error('rendezvous connection is not open')
+    }
     const id = messageID()
     const outgoing = { ...command, id }
     const matches = message => responseID(message) === id
@@ -187,27 +219,21 @@ export class RendezvousClient {
         )
       : null
 
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      throw new Error('rendezvous connection is not open')
-    }
     if (this.debug) console.error(`[mailbox] -> ${JSON.stringify(outgoing)}`)
-    this.ws.send(JSON.stringify(outgoing))
+    try {
+      this.ws.send(JSON.stringify(outgoing))
+    } catch (error) {
+      this.abort(error)
+    }
 
-    const ack = await ackPromise
+    const [ack, response] = await Promise.all([ackPromise, responsePromise])
     this._throwIfServerError(ack)
-    if (!responsePromise) return ack
-
-    const response = await responsePromise
+    if (!response) return ack
     this._throwIfServerError(response)
     return response
   }
 
   _waitForControl(predicate, description) {
-    const queuedIndex = this.controlQueue.findIndex(predicate)
-    if (queuedIndex !== -1) {
-      return Promise.resolve(this.controlQueue.splice(queuedIndex, 1)[0])
-    }
-
     return new Promise((resolve, reject) => {
       const waiter = { predicate, resolve, reject, timer: null }
       waiter.timer = setTimeout(() => {
@@ -220,6 +246,7 @@ export class RendezvousClient {
   }
 
   _nextMailboxMessage() {
+    if (this.failure) return Promise.reject(this.failure)
     if (this.mailboxQueue.length) return Promise.resolve(this.mailboxQueue.shift())
     if (this.closed) return Promise.resolve({ type: 'close' })
     return new Promise(resolve => this.mailboxWaiters.push(resolve))
@@ -237,9 +264,13 @@ export class RendezvousClient {
     return new Error(`mailbox connection to ${this.url} failed${detail ? `: ${detail}` : ''}`)
   }
 
-  _fail(error) {
+  abort(error) {
     if (this.closed) return
     this.closed = true
+    this.failure = error
+    this.mailboxQueue.length = 0
+    this.seenMailboxMessages.clear()
+    this.ws?.close()
     for (const waiter of this.controlWaiters.splice(0)) {
       clearTimeout(waiter.timer)
       waiter.reject(error)

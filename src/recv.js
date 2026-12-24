@@ -100,28 +100,14 @@ export async function receive(client, code, options = {}) {
   let clientProto
 
   const run = async () => {
-    await rc.connect()
     const nameplate = nameplateFromCode(code)
+    await rc.connect()
     const mailbox = await rc.attachMailbox(nameplate)
     await rc.openMailbox(mailbox)
 
     clientProto = new ClientProtocol(rc, sideID, appID, client.createPeerConnection)
 
-    await clientProto.writePake(code)
-    await clientProto.readPake()
-
-    await clientProto.writeVersion()
-    await clientProto.readVersion()
-
-    if (client.verifierOk) {
-      const verifier = clientProto.verifier()
-      const verifierHex = bytesToHex(verifier)
-      if (!client.verifierOk(verifierHex)) {
-        const errMsg = 'receiver rejected verification check, abandoned transfer'
-        await clientProto.writeAppData({ error: errMsg })
-        throw new Error(errMsg)
-      }
-    }
+    await clientProto.handshake(code, client, 'receiver', options.signal)
 
     const collector = await clientProto.collect('offer', 'transit', 'direct')
     const offer = await collector.waitFor('offer')
@@ -189,6 +175,7 @@ export async function receive(client, code, options = {}) {
   try {
     return await abortable(run(), options.signal)
   } catch (error) {
+    clientProto?.discardPake()
     await notifyCancelled(clientProto, options.signal)
     await rc.close(error === errDecryptFailed ? 'scary' : 'errory').catch(() => {})
     throw error
