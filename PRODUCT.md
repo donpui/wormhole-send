@@ -20,7 +20,7 @@ Both people are present at the same time and keep the page open until the transf
 
 ## Capabilities and Constraints
 - One file or one message per code. Folders and several files must be zipped first.
-- Static site on GitHub Pages. No backend, analytics, or third-party requests; fonts are self-hosted.
+- Static site on GitHub Pages. No backend, analytics, or third-party requests; fonts are self-hosted. The one exception is a STUN server, asked only when both people turned on direct transfers.
 - The receiver sees the name and size, then accepts or declines. A link carries the code and the servers and starts receiving at once; links with custom servers wait for a click.
 - English and Lithuanian. Code words follow the page's language.
 - Servers can be switched between Least Authority, Magic Wormhole, this computer, and custom addresses; both people need the same ones.

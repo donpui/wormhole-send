@@ -1,4 +1,5 @@
-// Magic Wormhole Transit over a WebSocket relay. Works in browsers and Node 22+.
+// Magic Wormhole Transit over a WebSocket relay, or over a direct channel where
+// both peers offer one. Works in browsers and Node 22+.
 // The relay bridges WebSocket and TCP clients, so a peer that only speaks TCP
 // (such as the Python CLI) can join through the relay's TCP port.
 import nacl from 'tweetnacl'
@@ -16,6 +17,9 @@ import {
 } from './crypto.js'
 
 const CONNECT_TIMEOUT = 60_000
+// Some networks never let a direct connection through; the relay then takes over.
+const DIRECT_HEAD_START = 6_000
+const DIRECT_TIMEOUT = 15_000
 const CLOSE_TIMEOUT = 2_000
 const MAX_RECORD_SIZE = 16 * 1024 * 1024
 // Room for handshakes, and for record overhead on top of a tenth of the file.
@@ -44,20 +48,21 @@ export function makeTransitMessage(relayAddress) {
   return { 'abilities-v1': [{ type: 'relay-v1' }], 'hints-v1': hints }
 }
 
-// Presents a message-based WebSocket as an ordered byte stream.
-class RelaySocket {
-  constructor(url, maxBytes) {
-    this.url = url
+// Presents a message-based WebSocket, or anything like one, as an ordered byte
+// stream. `name` is for errors.
+class ByteStream {
+  constructor(ws, name, maxBytes) {
+    this.name = name
     this.allowance = maxBytes
     this.chunks = []
     this.available = 0
     this.error = null
     this.wake = null
-    this.ws = new WebSocket(url)
+    this.ws = ws
     this.ws.binaryType = 'arraybuffer'
     this.closed = new Promise(resolve => {
       this.ws.addEventListener('close', () => {
-        this._fail(new Error(`transit relay connection to ${url} closed`))
+        this._fail(new Error(`${name} closed`))
         resolve()
       }, { once: true })
     })
@@ -67,14 +72,14 @@ class RelaySocket {
     })
     this.opened.catch(() => {})
     this.ws.addEventListener('error', () => {
-      this._fail(new Error(`transit relay connection to ${url} failed`))
+      this._fail(new Error(`${name} failed`))
     })
     this.ws.addEventListener('message', ({ data }) => {
       if (this.error) return
       const bytes = typeof data === 'string' ? utf8ToBytes(data) : new Uint8Array(data)
       // Browsers can't slow a WebSocket down, so unread data piles up in memory.
       this.allowance -= bytes.length
-      if (this.allowance < 0) return this.abort(new Error('received more data than expected from transit relay'))
+      if (this.allowance < 0) return this.abort(new Error(`received more data than expected from ${name}`))
       this.chunks.push(bytes)
       this.available += bytes.length
       this.wake?.()
@@ -108,6 +113,7 @@ class RelaySocket {
   }
 
   async write(bytes) {
+    await this.ws.drain?.()
     // WebSocket has no drain event, so bufferedAmount has to be polled.
     while (!this.error && this.ws.bufferedAmount > HIGH_WATER_MARK) {
       await new Promise(resolve => setTimeout(resolve, 5))
@@ -123,7 +129,7 @@ class RelaySocket {
 
   async expect(expected, what) {
     const received = await this.read(expected.length)
-    if (!nacl.verify(received, expected)) throw new Error(`unexpected ${what} from transit relay`)
+    if (!nacl.verify(received, expected)) throw new Error(`unexpected ${what} from ${this.name}`)
   }
 
   // Abandons the connection, making pending reads and writes throw `error`.
@@ -133,7 +139,7 @@ class RelaySocket {
   }
 }
 
-// Encrypted, ordered records on top of a connected relay socket.
+// Encrypted, ordered records on top of a connected stream.
 export class TransitConnection {
   constructor(socket, transitKey, role) {
     const peer = role === 'sender' ? 'receiver' : 'sender'
@@ -199,38 +205,88 @@ function encodeNonce(counter) {
   return nonce
 }
 
-// expectedBytes is the size of the file this side will receive, if any.
-export async function connectTransit(relayURL, transitKey, role, signal, expectedBytes = 0) {
-  signal?.throwIfAborted()
-  const socket = new RelaySocket(relayURL, expectedBytes * 1.1 + SPARE_BYTES)
-  // Stays registered for the life of the socket so an abort also stops records.
-  const onAbort = () => socket.abort(signal.reason)
-  signal?.addEventListener('abort', onAbort, { once: true })
-  socket.closed.then(() => signal?.removeEventListener('abort', onAbort))
-  const timer = setTimeout(() => {
-    socket.abort(new Error(`timeout waiting for the peer on transit relay ${relayURL}; both sides must use the same relay`))
-  }, CONNECT_TIMEOUT)
-
-  try {
-    await socket.opened
-    const token = bytesToHex(derive(transitKey, 'transit_relay_token'))
-    await socket.write(utf8ToBytes(`please relay ${token} for side ${randSideID()}\n`))
-    await socket.expect(utf8ToBytes('ok\n'), 'relay response')
-
-    if (role === 'sender') {
-      await socket.write(handshake(transitKey, 'sender'))
-      await socket.expect(handshake(transitKey, 'receiver'), 'receiver handshake')
-      await socket.write(utf8ToBytes('go\n'))
-    } else {
-      await socket.write(handshake(transitKey, 'receiver'))
-      await socket.expect(handshake(transitKey, 'sender'), 'sender handshake')
-      await socket.expect(utf8ToBytes('go\n'), 'sender confirmation')
+// Greets the peer. A sender may be connected twice and then says "go" on the one
+// it picks, so a receiver is ready only once it has heard that.
+function join(stream, transitKey, role, timeout, message, greet) {
+  const timer = setTimeout(() => stream.abort(new Error(message)), timeout)
+  const run = async () => {
+    try {
+      await stream.opened
+      await greet?.()
+      const peer = role === 'sender' ? 'receiver' : 'sender'
+      await stream.write(handshake(transitKey, role))
+      await stream.expect(handshake(transitKey, peer), `${peer} handshake`)
+      if (role === 'receiver') await stream.expect(utf8ToBytes('go\n'), 'sender confirmation')
+      return stream
+    } catch (error) {
+      stream.abort(error)
+      throw error
+    } finally {
+      clearTimeout(timer)
     }
-    return new TransitConnection(socket, transitKey, role)
-  } catch (error) {
-    socket.abort(error)
-    throw error
-  } finally {
-    clearTimeout(timer)
   }
+  const ready = run()
+  ready.catch(() => {}) // the other connection may do
+  return ready
+}
+
+function joinRelay(relayURL, transitKey, role, maxBytes) {
+  const stream = new ByteStream(new WebSocket(relayURL), `transit relay connection to ${relayURL}`, maxBytes)
+  const ready = join(
+    stream, transitKey, role, CONNECT_TIMEOUT,
+    `timeout waiting for the peer on transit relay ${relayURL}; both sides must use the same relay`,
+    async () => {
+      const token = bytesToHex(derive(transitKey, 'transit_relay_token'))
+      await stream.write(utf8ToBytes(`please relay ${token} for side ${randSideID()}\n`))
+      await stream.expect(utf8ToBytes('ok\n'), 'relay response')
+    }
+  )
+  return { stream, ready, route: 'relay' }
+}
+
+function joinDirect(openDirect, transitKey, role, maxBytes) {
+  try {
+    const stream = new ByteStream(openDirect(), 'direct connection', maxBytes)
+    const ready = join(stream, transitKey, role, DIRECT_TIMEOUT, 'timeout waiting for the direct connection')
+    return { stream, ready, route: 'direct' }
+  } catch {
+    return null // WebRTC is turned off in this browser
+  }
+}
+
+// The first path to be ready, but a sender waits a little for the direct one.
+async function choose(relay, direct, role) {
+  const ready = path => path.ready.then(() => path)
+  if (!direct) return ready(relay)
+  if (role === 'sender') {
+    let timer
+    const headStart = new Promise(resolve => { timer = setTimeout(resolve, DIRECT_HEAD_START) })
+    const path = await Promise.race([ready(direct).catch(() => null), headStart])
+    clearTimeout(timer)
+    if (path) return path
+  }
+  return Promise.any([ready(relay), ready(direct)]).catch(() => ready(relay))
+}
+
+// options.expectedBytes is the size of the file this side will receive, if any.
+// options.openDirect returns a DirectChannel to try along with the relay.
+export async function connectTransit(relayURL, transitKey, role, signal, options = {}) {
+  signal?.throwIfAborted()
+  const maxBytes = (options.expectedBytes || 0) * 1.1 + SPARE_BYTES
+  const relay = joinRelay(relayURL, transitKey, role, maxBytes)
+  const direct = options.openDirect ? joinDirect(options.openDirect, transitKey, role, maxBytes) : null
+  const paths = direct ? [relay, direct] : [relay]
+  // Stays registered for the life of the stream so an abort also stops records.
+  const onAbort = () => { for (const { stream } of paths) stream.abort(signal.reason) }
+  signal?.addEventListener('abort', onAbort, { once: true })
+  Promise.all(paths.map(({ stream }) => stream.closed)).then(() => signal?.removeEventListener('abort', onAbort))
+
+  const chosen = await choose(relay, direct, role)
+  try {
+    if (role === 'sender') await chosen.stream.write(utf8ToBytes('go\n'))
+  } finally {
+    for (const path of paths) if (path !== chosen) path.stream.abort(new Error('another connection was chosen'))
+  }
+  options.onRoute?.(chosen.route)
+  return new TransitConnection(chosen.stream, transitKey, role)
 }

@@ -14,6 +14,7 @@ import {
   toBytes,
   utf8ToBytes
 } from './crypto.js'
+import { DirectChannel } from './direct.js'
 import { magicWormhole } from 'web-spake2-js/magic-wormhole'
 
 // Default constants matching Go implementation
@@ -43,6 +44,9 @@ export class Client {
     if (!Number.isInteger(this.handshakeTimeout) || this.handshakeTimeout < 1 || this.handshakeTimeout > 0x7fffffff) {
       throw new RangeError('invalid handshake timeout in milliseconds')
     }
+    // Returns an RTCPeerConnection. Setting it allows files to skip the relay, if
+    // the peer allows it too. The peer then learns this device's IP address.
+    this.createPeerConnection = options.createPeerConnection || null
   }
 
   _url() {
@@ -159,8 +163,11 @@ export function jsonHexUnmarshal(hexStr) {
 
 // Client protocol matching Go clientProtocol
 export class ClientProtocol {
-  constructor(rc, sideID, appID) {
+  // createPeerConnection comes from the client, if direct connections are allowed.
+  constructor(rc, sideID, appID, createPeerConnection = null) {
     this.rc = rc
+    this.createPeerConnection = createPeerConnection
+    this.peerVersions = {}
     this.sideID = sideID
     this.appID = appID
     this.sharedKey = null
@@ -264,7 +271,7 @@ export class ClientProtocol {
   async writeVersion() {
     const phase = 'version'
     const verInfo = {
-      app_versions: {}
+      app_versions: this.createPeerConnection ? { 'direct-v1': true } : {}
     }
 
     const jsonOut = JSON.stringify(verInfo)
@@ -279,7 +286,25 @@ export class ClientProtocol {
 
   async readVersion() {
     const gotMsg = await this._nextProtocolMessage('version')
-    return openAndUnmarshal(gotMsg, this.sharedKey)
+    const versions = openAndUnmarshal(gotMsg, this.sharedKey)
+    this.peerVersions = versions.app_versions || {}
+    return versions
+  }
+
+  // How to open a direct connection, or null unless both sides allow it. The
+  // collector must still be open, because the peer's addresses arrive through it.
+  directOpener(collector, initiator) {
+    if (!this.allowsDirect()) return null
+    return () => new DirectChannel(
+      this.createPeerConnection,
+      initiator,
+      sdp => this.writeAppData({ direct: { sdp } }),
+      () => collector.waitFor('direct')
+    )
+  }
+
+  allowsDirect() {
+    return Boolean(this.createPeerConnection) && this.peerVersions['direct-v1'] === true
   }
 
   async writeAppData(v) {
@@ -396,6 +421,9 @@ class MessageCollector {
         } else if (msg.answer) {
           t = 'answer'
           resultMsg = msg.answer
+        } else if (msg.direct) {
+          t = 'direct'
+          resultMsg = msg.direct
         } else if (msg.error) {
           errorResult(new Error(`TransferError: ${msg.error}`))
           return
@@ -496,7 +524,7 @@ class MessageCollector {
   }
 
   _validateCollectType(type) {
-    if (type !== 'offer' && type !== 'transit' && type !== 'answer') {
+    if (type !== 'offer' && type !== 'transit' && type !== 'answer' && type !== 'direct') {
       throw new Error(`unknown collect message type ${type}`)
     }
   }

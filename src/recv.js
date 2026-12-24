@@ -90,7 +90,8 @@ export class IncomingMessage {
 }
 
 // Receive - receives a message sent by a wormhole client. Aborting
-// options.signal cancels the wait and any file transfer that follows.
+// options.signal cancels the wait and any file transfer that follows;
+// options.onRoute hears 'direct' or 'relay' once a file's way is chosen.
 export async function receive(client, code, options = {}) {
   const sideID = randSideID()
   const appID = client._appID()
@@ -104,14 +105,13 @@ export async function receive(client, code, options = {}) {
     const mailbox = await rc.attachMailbox(nameplate)
     await rc.openMailbox(mailbox)
 
-    clientProto = new ClientProtocol(rc, sideID, appID)
+    clientProto = new ClientProtocol(rc, sideID, appID, client.createPeerConnection)
 
     await clientProto.handshake(code, client, 'receiver', options.signal)
 
-    const collector = await clientProto.collect('offer', 'transit')
+    const collector = await clientProto.collect('offer', 'transit', 'direct')
     const offer = await collector.waitFor('offer')
-    
-    collector.close()
+    if (!offer.file || !clientProto.allowsDirect()) collector.close()
 
     const fr = new IncomingMessage()
 
@@ -161,7 +161,7 @@ export async function receive(client, code, options = {}) {
 
     await clientProto.writeAppData({ transit: makeTransitMessage(client._relayAddr()) })
 
-    fr.acceptTransfer = write => receiveFile(client, rc, clientProto, filesize, write, options.signal)
+    fr.acceptTransfer = write => receiveFile(client, rc, clientProto, collector, filesize, write, options)
     fr.rejectTransfer = async () => {
       try {
         await clientProto.writeAppData({ error: 'transfer rejected' })
@@ -182,13 +182,18 @@ export async function receive(client, code, options = {}) {
   }
 }
 
-async function receiveFile(client, rc, protocol, filesize, write, signal) {
+async function receiveFile(client, rc, protocol, collector, filesize, write, options) {
   let connection
   let mood = 'errory'
   try {
     await protocol.writeAppData({ answer: { file_ack: 'ok' } })
     const transitKey = deriveTransitKey(protocol.sharedKey, client._appID())
-    connection = await connectTransit(client._transitURL(), transitKey, 'receiver', signal, filesize)
+    connection = await connectTransit(client._transitURL(), transitKey, 'receiver', options.signal, {
+      expectedBytes: filesize,
+      // Only now, after the user accepted, does the sender get our addresses.
+      openDirect: protocol.directOpener(collector, true),
+      onRoute: options.onRoute
+    })
 
     const hash = sha256.create()
     let received = 0

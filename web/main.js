@@ -5,7 +5,7 @@ import { MAX_LENGTH, qrCode } from './qr.js'
 import { chooseTarget, safeName, saveChunks, shortName } from './save.js'
 import { speedometer } from './speed.js'
 import { language, setupLanguage, t } from './language.js'
-import { currentServers, forgetServersFromLink, refreshServers, serversForLink, setupServers, useServersFromLink } from './servers.js'
+import { createPeerConnection, currentServers, directEnabled, forgetServersFromLink, refreshServers, serversForLink, setupServers, useServersFromLink } from './servers.js'
 
 const $ = id => document.getElementById(id)
 const CODE = /^\d+(-[\p{L}\p{N}]+)+$/u
@@ -29,10 +29,11 @@ if (window.top !== window.self) {
 let waitingLink = null // a link to start once this tab is visible
 let cancel = null // AbortController of the running transfer
 let incoming = null // file offer waiting for a decision
+let route = null // how the file being received arrives
 
 function makeClient() {
   const { mailbox, relay, tcp } = currentServers()
-  return new Client({ rendezvousURL: mailbox, transitRelayURL: relay, transitRelayAddress: tcp, words: WORDS[language()] })
+  return new Client({ rendezvousURL: mailbox, transitRelayURL: relay, transitRelayAddress: tcp, words: WORDS[language()], createPeerConnection: directEnabled() ? createPeerConnection : null })
 }
 
 function formatSize(bytes) {
@@ -54,7 +55,7 @@ function explain(error) {
     return t("Can't reach the server. It may be limiting connections, so wait a minute and try again.")
   }
   if (/timeout waiting for the peer/.test(message)) return t("Couldn't connect to the other person. Check that you both use the same servers.")
-  if (/transit relay/.test(message)) return t('The connection dropped before the file was complete. Start again with a new code.')
+  if (/transit relay|direct connection/.test(message)) return t('The connection dropped before the file was complete. Start again with a new code.')
   if (/only text and single files/.test(message)) return t("The other person is sending a folder, which this page can't receive. Ask them to zip it.")
   if (error?.name === 'NotReadableError' || /size changed/.test(message)) return t("The file changed or can't be read. Choose it again.")
   return t('Something went wrong: {message}', { message: message.replace(/^TransferError: /, '').slice(0, 200) })
@@ -107,6 +108,7 @@ function progressReporter(view, total, sentence, name) {
   let done = 0
   let frame = 0
   let timer = 0
+  let route
   const speed = $(`${view}-speed`)
   speed.textContent = ''
   const percent = $(`${view}-percent`)
@@ -123,10 +125,14 @@ function progressReporter(view, total, sentence, name) {
   }
   const measure = () => {
     const rate = meter.add(done, performance.now())
-    if (rate !== null) speed.textContent = `${formatSize(rate)}/s`
+    if (rate === null) return
+    const text = `${formatSize(rate)}/s`
+    // Only worth saying to those who asked for direct transfers.
+    speed.textContent = !directEnabled() ? text : t(route === 'direct' ? '{speed}, directly' : '{speed}, through the relay', { speed: text })
   }
   const meter = speedometer()
   return {
+    setRoute(value) { route = value },
     update(value) {
       done = value
       if (!timer) {
@@ -208,6 +214,7 @@ async function send(name, size, total, start) {
       $('share').hidden = false
       setStatus('send', t('Waiting for the other person'), [name, size].filter(Boolean).join(', '))
     },
+    onRoute: progress.setRoute,
     progressFunc(sent) {
       if (signal.aborted) return
       hideShare()
@@ -293,7 +300,7 @@ $('receive-form').addEventListener('submit', async event => {
   const signal = begin('receive')
   setStatus('receive', t('Connecting to the other person'))
   try {
-    const offer = await receive(makeClient(), code, { signal })
+    const offer = await receive(makeClient(), code, { signal, onRoute: value => { route = value } })
     if (signal.aborted) return
     if (offer.Type === TransferType.TransferText) {
       $('message').textContent = offer.textData
@@ -340,6 +347,7 @@ $('save').addEventListener('click', async () => {
     let received = 0
     for await (const chunk of chunks) {
       received += chunk.length
+      progress.setRoute(route)
       progress.update(received)
       yield chunk
     }
