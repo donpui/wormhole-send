@@ -170,8 +170,9 @@ for every transfer.
 
 The optional Client callback `verifierOk(hex)` may be synchronous or async.
 Only an explicit `true` approves the transfer. The Client option
-`handshakeTimeout` defaults to 300000 milliseconds, starting when the mailbox
-is open and covering PAKE, version confirmation and the optional callback.
+`handshakeTimeout` defaults to 300000 milliseconds, starting when the other
+side's PAKE message arrives and covering version confirmation and the optional
+callback. Waiting for the other person to enter the code has no time limit.
 File acceptance and transit happen after that deadline is cleared.
 
 The mailbox allows 128 incoming frames, with up to 4,194,304 UTF-16 code

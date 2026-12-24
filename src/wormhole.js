@@ -172,17 +172,25 @@ export class ClientProtocol {
   }
 
   async handshake(code, client, role, signal) {
-    const deadline = new AbortController()
-    const timer = setTimeout(() => {
-      const error = new Error('timeout waiting for the peer to complete the handshake')
-      deadline.abort(error)
-      this.rc.abort(error)
-    }, client.handshakeTimeout)
-    const stop = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal
+    // Aborts for the caller's signal or the deadline. AbortSignal.any would do
+    // the same, but Safari before 17.4 and Chrome before 116 don't have it.
+    const either = new AbortController()
+    const stop = either.signal
+    const onAbort = () => either.abort(signal.reason)
+    if (signal?.aborted) onAbort()
+    else signal?.addEventListener('abort', onAbort, { once: true })
+    let timer
     try {
       stop.throwIfAborted()
       await this.writePake(code)
+      // The other person may take any time to enter the code, so the deadline
+      // starts only once their first handshake message has arrived.
       await this.readPake()
+      timer = setTimeout(() => {
+        const error = new Error('timeout waiting for the peer to complete the handshake')
+        either.abort(error)
+        this.rc.abort(error)
+      }, client.handshakeTimeout)
       await this.writeVersion()
       await this.readVersion()
       stop.throwIfAborted()
@@ -199,6 +207,7 @@ export class ClientProtocol {
       stop.throwIfAborted()
     } finally {
       clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
       this.discardPake()
     }
   }

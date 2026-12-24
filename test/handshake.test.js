@@ -62,15 +62,63 @@ test('both async checks must approve the same verifier', async t => {
   assert.equal(checks[0], checks[1])
 })
 
-test('handshake expires with no peer in either direction', async t => {
+test('waiting for the other person outlasts the handshake timeout', async t => {
+  const mailbox = startMailbox()
+  t.after(() => mailbox.close())
+  const client = new Client({ rendezvousURL: mailbox.url, handshakeTimeout: 200 })
+  const signal = AbortSignal.timeout(5000)
+  const sending = sendText(client, 'hello', { code, signal })
+  await new Promise(resolve => setTimeout(resolve, 600))
+  assert.equal((await receive(client, code, { signal })).textData, 'hello')
+  assert.ifError((await sending).result.Error)
+})
+
+test('handshake expires when a joined peer goes silent, in either direction', async t => {
   const mailbox = startMailbox()
   t.after(() => mailbox.close())
   const client = new Client({ rendezvousURL: mailbox.url, handshakeTimeout: 40 })
-  const signal = AbortSignal.timeout(1500)
+  const signal = AbortSignal.timeout(3000)
+  const silentPeer = async code => {
+    const rc = new RendezvousClient(mailbox.url, 'silent', client._appID())
+    t.after(() => rc.close().catch(() => {}))
+    await rc.connect()
+    await rc.openMailbox(await rc.attachMailbox(nameplateFromCode(code)))
+    await new ClientProtocol(rc, 'silent', client._appID()).writePake(code)
+  }
+  await silentPeer(code)
   const { result } = await sendText(client, 'hello', { code, signal })
   assert.match(result.Error.message, /timeout waiting for the peer/)
+  await silentPeer('8-another-test')
   await assert.rejects(receive(client, '8-another-test', { signal }), /timeout waiting for the peer/)
   assert.throws(() => new Client({ handshakeTimeout: -1 }), /invalid handshake timeout/)
+})
+
+test('transfers and cancelling work in browsers without AbortSignal.any', async t => {
+  const any = Object.getOwnPropertyDescriptor(AbortSignal, 'any')
+  delete AbortSignal.any
+  t.after(() => any && Object.defineProperty(AbortSignal, 'any', any))
+  assert.equal(AbortSignal.any, undefined)
+  const [{ result }, incoming] = await pair(t)
+  assert.ifError(result.Error)
+  assert.equal(incoming.textData, 'hello')
+
+  // Cancelling while the local verifier check is still open.
+  const mailbox = startMailbox()
+  t.after(() => mailbox.close())
+  const client = new Client({ rendezvousURL: mailbox.url })
+  const cancel = new AbortController()
+  const asking = new Client({
+    rendezvousURL: mailbox.url,
+    verifierOk: () => {
+      setTimeout(() => cancel.abort(new Error('cancelled here')), 10)
+      return new Promise(() => {})
+    }
+  })
+  const [sent] = await Promise.all([
+    sendText(asking, 'hello', { code, signal: cancel.signal }),
+    receive(client, code, { signal: AbortSignal.timeout(3000) }).catch(() => {})
+  ])
+  assert.match(sent.result.Error.message, /cancelled here/)
 })
 
 function mailbox() {
