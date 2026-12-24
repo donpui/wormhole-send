@@ -1,4 +1,5 @@
 import { ENGLISH_WORDS, LITHUANIAN_WORDS, Client, TransferType, receive, sendFile, sendText } from '../src/index.js'
+import { keepAwake } from './awake.js'
 import { setupCompletion } from './complete.js'
 import { MAX_LENGTH, qrCode } from './qr.js'
 import { chooseTarget, safeName, saveChunks, shortName } from './save.js'
@@ -136,6 +137,7 @@ function hideShare() {
 function begin(view) {
   waitingLink = null
   cancel = new AbortController()
+  keepAwake(true)
   incoming = null
   hideShare()
   for (const id of ['message', 'save', 'copy-message']) $(id).hidden = true
@@ -146,6 +148,7 @@ function begin(view) {
 }
 
 function end(view, state, ...status) {
+  keepAwake(false)
   cancel = null
   incoming = null
   setState(view, state)
@@ -159,6 +162,7 @@ function fail(view, message) {
 }
 
 function goHome() {
+  keepAwake(false)
   cancel?.abort(new Error('cancelled'))
   incoming?.reject().catch(() => {})
   cancel = null
