@@ -40,6 +40,17 @@ let selection = load()
 let linked = null // servers named by a shared link, used only to receive it
 let showServers = () => {}
 
+// Finds this device's public address, so that two networks can be connected.
+const STUN = 'stun:stun.cloudflare.com:3478'
+
+const canGoDirect = 'RTCPeerConnection' in globalThis
+
+// This device's own choice; a shared link can't make it, because the other person
+// then learns this device's IP address.
+export const directEnabled = () => canGoDirect && selection.direct === true
+
+export const createPeerConnection = () => new RTCPeerConnection({ iceServers: [{ urls: STUN }] })
+
 export function currentServers() {
   const { preset, custom } = linked || selection
   return PRESETS[preset] || { name: 'Custom', ...custom }
@@ -100,12 +111,15 @@ export function setupServers() {
     $('mailbox-host').textContent = new URL(mailbox).host
     $('relay-host').textContent = new URL(relay).host
   }
+  $('direct').hidden = !canGoDirect
   const syncCustom = () => { $('custom').disabled = form.elements.preset.value !== 'custom' }
 
   $('open-servers').addEventListener('click', () => {
     const { preset, custom } = linked || selection
     form.elements.preset.value = preset
     for (const field of ['mailbox', 'relay', 'tcp']) form.elements[field].value = (custom || selection.custom)?.[field] || ''
+    form.elements.direct.checked = directEnabled()
+    $('direct-details').open = false
     $('servers-error').textContent = ''
     syncCustom()
     $('servers').showModal()
@@ -113,7 +127,7 @@ export function setupServers() {
   $('close-servers').addEventListener('click', () => $('servers').close())
   form.addEventListener('change', syncCustom)
   form.addEventListener('submit', event => {
-    const next = { ...selection, preset: form.elements.preset.value }
+    const next = { ...selection, preset: form.elements.preset.value, direct: form.elements.direct.checked }
     if (next.preset === 'custom') {
       const value = field => form.elements[field].value.trim()
       next.custom = { mailbox: value('mailbox'), relay: value('relay'), tcp: value('tcp') }

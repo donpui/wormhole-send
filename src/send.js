@@ -46,7 +46,7 @@ async function sendWith(client, options, transfer) {
 
     if (options.onCode) options.onCode(code)
 
-    protocol = new ClientProtocol(rc, sideID, appID)
+    protocol = new ClientProtocol(rc, sideID, appID, client.createPeerConnection)
     await protocol.writePake(code)
     await protocol.readPake()
     await protocol.writeVersion()
@@ -104,6 +104,7 @@ export async function sendText(client, msg, options = {}) {
 
 // Sends a Blob or File. In Node, fs.openAsBlob(path) gives a Blob that is read
 // from disk as needed. The name comes from options.name or file.name.
+// options.onRoute hears 'direct' or 'relay' once the way is chosen.
 export async function sendFile(client, file, options = {}) {
   const relayURL = client._transitURL()
   const filename = options.name || file.name
@@ -111,15 +112,18 @@ export async function sendFile(client, file, options = {}) {
   const transit = makeTransitMessage(client._relayAddr())
 
   return sendWith(client, options, async (protocol, appID) => {
-    const collector = await protocol.collect('answer', 'transit')
+    const collector = await protocol.collect('answer', 'transit', 'direct')
     await protocol.writeAppData({ transit })
     await protocol.writeAppData({ offer: { file: { filename, filesize: file.size } } })
     const answer = await collector.waitFor('answer')
-    collector.close()
     if (answer.file_ack !== 'ok') throw new Error('unexpected answer')
 
     const transitKey = deriveTransitKey(protocol.sharedKey, appID)
-    const connection = await connectTransit(relayURL, transitKey, 'sender', options.signal)
+    const connection = await connectTransit(relayURL, transitKey, 'sender', options.signal, {
+      openDirect: protocol.directOpener(collector, false),
+      onRoute: options.onRoute
+    })
+    collector.close()
     try {
       const digest = await sendRecords(connection, file, options.progressFunc)
       const ack = await connection.readJSON()

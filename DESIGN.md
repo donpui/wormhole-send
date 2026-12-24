@@ -100,6 +100,7 @@ Flat. No shadows. Colour separates panels.
 - **Lining.** The basketweave tint, drawn through a CSS mask in the panel's text colour. It fills the screen from left to right as bytes move, with the numbers on a solid plate.
 - **Buttons.** One filled button per step, outlined ones for alternatives.
 - **Keep-open notice.** Filled block with a warning icon, shown to both sides while waiting or moving data, because closing the tab ends the transfer.
+- **Direct transfers.** A checkbox in the servers dialog, off by default, with its trade-offs in an expandable list rather than a tooltip, so touch and keyboard users can read them.
 - **Word list.** White popover under the code field with up to five words, in the panel's colour. The chosen one is inverted.
 - **Field error.** A white block with red text and an icon, readable on every panel.
 

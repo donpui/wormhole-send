@@ -116,12 +116,12 @@ button:active, .button:active { translate: 0 1px; }
 .dragging #send { outline: 3px dashed var(--fg); outline-offset: -.75rem; }
 
 form { display: grid; gap: .75rem; }
-textarea, input:not([type='radio'], [type='file']) {
+textarea, input:not([type='radio'], [type='checkbox'], [type='file']) {
   display: block; width: 100%; min-height: 3.25rem; padding: .75rem; font: inherit; color: inherit;
   background: none; border: 1px solid; border-radius: var(--radius);
 }
 textarea { resize: vertical; min-height: 5.5rem; max-height: 40svh; field-sizing: content; }
-textarea:focus, input:not([type='radio'], [type='file']):focus { outline: 2px solid; outline-offset: 0; }
+textarea:focus, input:not([type='radio'], [type='checkbox'], [type='file']):focus { outline: 2px solid; outline-offset: 0; }
 ::placeholder { color: inherit; opacity: .85; }
 #code-input { font-size: 1.25rem; }
 .combo { position: relative; min-width: 0; }
@@ -196,6 +196,10 @@ dialog form { gap: 1rem; }
 .choice strong { display: block; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: .75rem; }
 fieldset:disabled { display: none; }
+#direct { display: grid; gap: .5rem; padding-top: 1rem; border-top: 1px solid; }
+#direct[hidden] { display: none; }
+summary { width: fit-content; min-height: 2.75rem; padding: .5rem 0; font-weight: 700; cursor: pointer; }
+details ul { display: grid; gap: .5rem; margin: 0; padding-left: 1.25rem; }
 
 @media (max-width: 46rem) {
   [data-view='home'] .sides { grid-template-columns: 1fr; grid-template-rows: minmax(auto, 1.35fr) minmax(auto, 1fr); }

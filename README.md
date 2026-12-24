@@ -32,6 +32,15 @@ The Magic Wormhole option works with the Python `wormhole` command and its
 default settings. That project's file relay only speaks TCP, so files pass
 through Least Authority's relay, which both browsers and the command can reach.
 
+Files normally pass through the relay. Under Servers, "Send files directly when
+possible" lets browsers connect to each other over WebRTC, but only if both
+people turn it on. That can be much faster, above all on the same network. Each
+person can then see the other's IP address, and so can the STUN server
+(`stun.cloudflare.com`) that finds it. Addresses are exchanged only after the
+receiver accepts the file. The setting is off by default, stays on the device,
+and is not part of shared links. The relay takes over if there is no direct
+connection within six seconds. Peers using the `wormhole` command always use the relay.
+
 During a transfer the page keeps the screen on, so a phone doesn't lock itself
 and drop the connection. This needs HTTPS and a browser with the Screen Wake Lock
 API. It can't help when the user locks the phone or switches to another app.
@@ -65,8 +74,8 @@ Policy to the page instead, and the page refuses to run inside a frame.
   HKDF come from `@noble/hashes`, randomness from `crypto.getRandomValues`, and
   the mailbox connection from the native `WebSocket`.
 - Single files can be sent and received through a WebSocket Transit relay, also
-  with Python peers. Directories and direct peer-to-peer connections are not
-  implemented.
+  with Python peers. Directories and direct TCP connections are not
+  implemented; two browsers can connect directly over WebRTC.
 
 This is not production-ready cryptographic software. `web-spake2-js` has not
 had a formal security audit, and its Ed25519 arithmetic is not constant-time.
@@ -127,7 +136,9 @@ import { Client, receive, sendFile, TransferType } from 'wormhole-send'
 const client = new Client({
   rendezvousURL: 'ws://127.0.0.1:4000/v1',
   transitRelayURL: 'ws://127.0.0.1:4002',
-  transitRelayAddress: '127.0.0.1:4001' // same relay over TCP, for Python peers
+  transitRelayAddress: '127.0.0.1:4001', // same relay over TCP, for Python peers
+  // Optional, browsers only: allows direct connections, which reveal IP addresses.
+  createPeerConnection: () => new RTCPeerConnection({ iceServers: [] })
 })
 
 // `file` is a File from an <input>, or a Blob with options.name.

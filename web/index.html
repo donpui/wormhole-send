@@ -136,13 +136,14 @@
             <dt><b data-t>Mailbox</b> <span id="mailbox-host"></span></dt>
             <dd data-t>Connects the two devices and passes short encrypted messages between them, including any message you write.</dd>
             <dt><b data-t>Relay</b> <span id="relay-host"></span></dt>
-            <dd data-t>Passes the encrypted file from one device to the other while both pages are open.</dd>
+            <dd data-t>Passes the encrypted file from one device to the other while both pages are open. Not needed when a direct connection works.</dd>
           </dl>
         </div>
         <div>
           <h3 data-t>What others can still see</h3>
           <p data-t>The servers see your IP address, when you connect, and roughly how much you send. They can't see the content, the file name, or the words in the code. This page can't control what they log.</p>
-          <p data-t>This page has no accounts, cookies, or analytics. Your browser remembers only your choice of servers and language. GitHub hosts the page and can see that you visited.</p>
+          <p data-t>Direct file transfers are off unless you turn them on under Servers. If the other person has them on too, that person and a Cloudflare server can see your IP address when you transfer a file.</p>
+          <p data-t>This page has no accounts, cookies, or analytics. Your browser remembers only your choice of servers, direct transfers, and language. GitHub hosts the page and can see that you visited.</p>
         </div>
         <div>
           <h3 data-t>Limits</h3>
@@ -180,9 +181,22 @@
         <label><span data-t>Transit relay</span> <input name="relay" placeholder="wss://relay.example.com" spellcheck="false"></label>
         <label><span data-t>Relay TCP address, for command line users (optional)</span> <input name="tcp" placeholder="relay.example.com:4001" spellcheck="false"></label>
       </fieldset>
+      <div id="direct">
+        <label class="choice"><input type="checkbox" name="direct"> <span data-t><strong>Send files directly when possible</strong> Skips the relay if the other person turns this on too</span></label>
+        <details id="direct-details">
+          <summary data-t>What does this change?</summary>
+          <ul>
+            <li data-t>Often faster, most of all when both devices are on the same Wi-Fi.</li>
+            <li data-t>The other person can see your IP address, which hints at where you are and who provides your internet.</li>
+            <li data-t>A Cloudflare server helps the devices find each other and sees your IP address, but not the file.</li>
+            <li data-t>Files stay encrypted the same way. If the devices can't connect, the relay is used.</li>
+            <li data-t>Messages always go through the mailbox server.</li>
+          </ul>
+        </details>
+      </div>
       <p class="error" id="servers-error" role="alert"></p>
       <div class="actions">
-        <button data-t>Save servers</button>
+        <button data-t>Save</button>
         <button type="button" class="quiet" id="close-servers" data-t>Cancel</button>
       </div>
     </form>
