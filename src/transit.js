@@ -116,6 +116,11 @@ class RelaySocket {
     this.ws.send(bytes)
   }
 
+  // Bytes accepted by write() that have not left this device yet.
+  get unsent() {
+    return this.error ? 0 : this.ws.bufferedAmount
+  }
+
   async expect(expected, what) {
     const received = await this.read(expected.length)
     if (!nacl.verify(received, expected)) throw new Error(`unexpected ${what} from transit relay`)

@@ -3,6 +3,7 @@ import { keepAwake } from './awake.js'
 import { setupCompletion } from './complete.js'
 import { MAX_LENGTH, qrCode } from './qr.js'
 import { chooseTarget, safeName, saveChunks, shortName } from './save.js'
+import { speedometer } from './speed.js'
 import { language, setupLanguage, t } from './language.js'
 import { currentServers, forgetServersFromLink, refreshServers, serversForLink, setupServers, useServersFromLink } from './servers.js'
 
@@ -105,6 +106,9 @@ function setState(view, state) {
 function progressReporter(view, total, sentence, name) {
   let done = 0
   let frame = 0
+  let timer = 0
+  const speed = $(`${view}-speed`)
+  speed.textContent = ''
   const percent = $(`${view}-percent`)
   const draw = () => {
     frame = 0
@@ -117,12 +121,24 @@ function progressReporter(view, total, sentence, name) {
     percent.textContent = `${Math.floor(ratio * 100)}%`
     percent.setAttribute('aria-valuenow', Math.floor(ratio * 100))
   }
+  const measure = () => {
+    const rate = meter.add(done, performance.now())
+    if (rate !== null) speed.textContent = `${formatSize(rate)}/s`
+  }
+  const meter = speedometer()
   return {
     update(value) {
       done = value
+      if (!timer) {
+        timer = setInterval(measure, 500)
+        measure()
+      }
       frame ||= requestAnimationFrame(draw)
     },
-    stop: () => cancelAnimationFrame(frame)
+    stop() {
+      cancelAnimationFrame(frame)
+      clearInterval(timer)
+    }
   }
 }
 

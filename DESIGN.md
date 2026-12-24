@@ -79,7 +79,7 @@ Colours follow the device's light or dark setting; dark deepens every colour. Th
 
 ## Typography
 
-One family, Atkinson Hyperlegible Next, self-hosted. It is drawn so that similar characters stay distinct, which matters when a code is read aloud. The code and the percentage are the largest things on the page.
+One family, Atkinson Hyperlegible Next, self-hosted. It is drawn so that similar characters stay distinct, which matters when a code is read aloud. The code and the percentage are the largest things on the page. The transfer speed sits under the percentage at the size of ordinary status text.
 
 ## Layout
 

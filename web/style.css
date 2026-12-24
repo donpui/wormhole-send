@@ -142,7 +142,7 @@ body:is([data-view='send'], [data-view='receive']) .sides h2 { position: absolut
 .active .lining { clip-path: inset(0 calc((1 - var(--progress, 0)) * 100%) 0 0); transition: clip-path .25s linear; }
 .plate { position: relative; display: grid; justify-items: start; gap: 1.5rem; }
 [data-state='moving'] .plate { width: fit-content; max-width: calc(100% + 1.5rem); margin-left: -1.25rem; padding: 1.25rem; background: var(--bg); }
-body:not([data-state='moving']) :is(.percent, .seen, .active .lining),
+body:not([data-state='moving']) :is(.percent, .speed, .seen, .active .lining),
 body:not([data-state='done']) .tick,
 body:not([data-state='failed']) .alert { display: none; }
 .mark { width: 4.5rem; height: 4.5rem; margin-bottom: -.5rem; stroke-width: 2.5; }
@@ -151,7 +151,9 @@ body:not([data-state='failed']) .alert { display: none; }
 #share { display: grid; gap: 1.25rem; font-size: 1.1875rem; }
 .code, .percent { font-size: clamp(2.5rem, 7.5vw, 6rem); line-height: 1; font-weight: 750; letter-spacing: -.03em; }
 .code { overflow-wrap: anywhere; user-select: all; }
-.percent { font-variant-numeric: tabular-nums; }
+.percent, .speed { font-variant-numeric: tabular-nums; }
+/* Keeps its line while empty, so nothing moves when the first number appears. */
+.speed { min-height: 1lh; margin-top: -1rem; font-size: 1.1875rem; }
 .status { max-width: 100%; }
 .status span { display: block; max-width: 40rem; font-size: 1.1875rem; overflow-wrap: anywhere; }
 .status span:first-child { font-weight: 700; }
